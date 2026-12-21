@@ -49,7 +49,7 @@ impl Default for BrowserData {
                 },
             ],
             history: Vec::new(),
-            dark_mode: false,
+            dark_mode: true,
         }
     }
 }

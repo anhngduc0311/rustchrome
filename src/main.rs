@@ -1,18 +1,26 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod chrome_ui;
+mod extensions;
+mod icon;
 mod pages;
 mod storage;
 
 use chrome_ui::{chrome_ui_html, CHROME_BAR_HEIGHT};
+use extensions::{extract_cws_extension_id, ExtensionInfo};
 use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
 use storage::{normalize_input, Bookmark, BrowserData};
+#[cfg(target_os = "windows")]
+use tao::platform::windows::WindowBuilderExtWindows;
 use tao::{
     dpi::{LogicalPosition, LogicalSize},
     event::{Event, WindowEvent},
     event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy},
     window::{Window, WindowBuilder},
 };
+#[cfg(target_os = "windows")]
+use wry::WebViewBuilderExtWindows;
 use wry::{PageLoadEvent, Rect, WebView, WebViewBuilder};
 
 const SHORTCUTS_SCRIPT: &str = r#"
@@ -70,6 +78,14 @@ enum IpcCommand {
     ToggleTheme,
     ToggleDevtools,
     FocusOmnibox,
+    InstallExtensionFromUrl { input: String },
+    InstallUnpackedExtension,
+    ToggleExtension { id: String, enabled: bool },
+    RemoveExtension { id: String },
+    WindowDrag,
+    WindowMinimize,
+    WindowToggleMaximize,
+    WindowClose,
 }
 
 enum UserEvent {
@@ -77,6 +93,10 @@ enum UserEvent {
     TabTitleChanged { tab_id: usize, title: String },
     TabPageLoad { tab_id: usize, event: PageLoadEvent, url: String },
     TabNewWindow { url: String },
+    ExtensionExtracted { result: Result<PathBuf, String> },
+    ExtensionAdded { result: Result<ExtensionInfo, String> },
+    ExtensionsListed { list: Vec<ExtensionInfo> },
+    ExtensionStatus { message: String, is_error: bool },
 }
 
 #[derive(Serialize)]
@@ -95,6 +115,9 @@ struct UiStateDto {
     is_bookmarked: bool,
     bookmarks: Vec<Bookmark>,
     dark_mode: bool,
+    cws_extension_id: Option<String>,
+    extension_installing: bool,
+    extension_count: usize,
 }
 
 struct Tab {
@@ -104,6 +127,24 @@ struct Tab {
     is_loading: bool,
     zoom: f64,
     webview: WebView,
+}
+
+struct ExtState {
+    installed: Vec<ExtensionInfo>,
+    installing: bool,
+    status_msg: Option<String>,
+    status_is_error: bool,
+}
+
+impl Default for ExtState {
+    fn default() -> Self {
+        Self {
+            installed: Vec::new(),
+            installing: false,
+            status_msg: None,
+            status_is_error: false,
+        }
+    }
 }
 
 fn content_bounds(window: &Window) -> Rect {
@@ -133,6 +174,7 @@ fn create_tab(
     window: &Window,
     proxy: EventLoopProxy<UserEvent>,
     data: &BrowserData,
+    ext_state: &ExtState,
 ) -> wry::Result<Tab> {
     let ipc_proxy = proxy.clone();
     let title_proxy = proxy.clone();
@@ -163,6 +205,11 @@ fn create_tab(
             false
         });
 
+    #[cfg(target_os = "windows")]
+    {
+        builder = builder.with_browser_extensions_enabled(true);
+    }
+
     let (title, url) = match initial_url {
         "rustchrome://newtab" => {
             builder = builder.with_html(pages::new_tab_html(&data.bookmarks, data.dark_mode));
@@ -175,6 +222,18 @@ fn create_tab(
         "rustchrome://bookmarks" => {
             builder = builder.with_html(pages::bookmarks_html(&data.bookmarks, data.dark_mode));
             ("Dấu trang".to_string(), "rustchrome://bookmarks".to_string())
+        }
+        "rustchrome://extensions" => {
+            builder = builder.with_html(pages::extensions_html(
+                &ext_state.installed,
+                ext_state.status_msg.as_deref(),
+                ext_state.status_is_error,
+                data.dark_mode,
+            ));
+            (
+                "Tiện ích mở rộng".to_string(),
+                "rustchrome://extensions".to_string(),
+            )
         }
         other => {
             builder = builder.with_url(other);
@@ -194,7 +253,7 @@ fn create_tab(
     })
 }
 
-fn load_in_tab(tab: &mut Tab, target: &str, data: &BrowserData) {
+fn load_in_tab(tab: &mut Tab, target: &str, data: &BrowserData, ext_state: &ExtState) {
     match target {
         "rustchrome://newtab" => {
             tab.url = "rustchrome://newtab".to_string();
@@ -220,6 +279,17 @@ fn load_in_tab(tab: &mut Tab, target: &str, data: &BrowserData) {
                 .webview
                 .load_html(&pages::bookmarks_html(&data.bookmarks, data.dark_mode));
         }
+        "rustchrome://extensions" => {
+            tab.url = "rustchrome://extensions".to_string();
+            tab.title = "Tiện ích mở rộng".to_string();
+            tab.is_loading = false;
+            let _ = tab.webview.load_html(&pages::extensions_html(
+                &ext_state.installed,
+                ext_state.status_msg.as_deref(),
+                ext_state.status_is_error,
+                data.dark_mode,
+            ));
+        }
         url => {
             tab.url = url.to_string();
             tab.is_loading = true;
@@ -228,7 +298,13 @@ fn load_in_tab(tab: &mut Tab, target: &str, data: &BrowserData) {
     }
 }
 
-fn sync_ui(chrome_wv: &WebView, tabs: &[Tab], active_tab_id: usize, data: &BrowserData) {
+fn sync_ui(
+    chrome_wv: &WebView,
+    tabs: &[Tab],
+    active_tab_id: usize,
+    data: &BrowserData,
+    ext_state: &ExtState,
+) {
     let active_url = tabs
         .iter()
         .find(|t| t.id == active_tab_id)
@@ -250,6 +326,9 @@ fn sync_ui(chrome_wv: &WebView, tabs: &[Tab], active_tab_id: usize, data: &Brows
         is_bookmarked: data.is_bookmarked(active_url),
         bookmarks: data.bookmarks.clone(),
         dark_mode: data.dark_mode,
+        cws_extension_id: extract_cws_extension_id(active_url),
+        extension_installing: ext_state.installing,
+        extension_count: ext_state.installed.len(),
     };
 
     if let Ok(json) = serde_json::to_string(&state) {
@@ -264,31 +343,52 @@ fn update_tab_visibility(tabs: &[Tab], active_tab_id: usize) {
     }
 }
 
-fn refresh_internal_tabs(tabs: &mut [Tab], data: &BrowserData) {
+fn refresh_internal_tabs(tabs: &mut [Tab], data: &BrowserData, ext_state: &ExtState) {
     for tab in tabs.iter_mut() {
         if tab.url.starts_with("rustchrome://") {
             let url = tab.url.clone();
-            load_in_tab(tab, &url, data);
+            load_in_tab(tab, &url, data, ext_state);
         }
     }
+}
+
+fn request_extension_list(webview: &WebView, proxy: EventLoopProxy<UserEvent>) {
+    #[cfg(target_os = "windows")]
+    extensions::list_extensions(webview, move |list| {
+        let _ = proxy.send_event(UserEvent::ExtensionsListed { list });
+    });
 }
 
 fn main() -> wry::Result<()> {
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
 
-    let window = WindowBuilder::new()
+    let app_icon = icon::create_window_icon();
+    let mut win_builder = WindowBuilder::new()
         .with_title("RustChrome")
+        .with_decorations(false)
+        .with_resizable(true)
+        .with_window_icon(app_icon.clone())
         .with_inner_size(LogicalSize::new(1280.0, 820.0))
-        .with_min_inner_size(LogicalSize::new(640.0, 480.0))
+        .with_min_inner_size(LogicalSize::new(640.0, 480.0));
+
+    #[cfg(target_os = "windows")]
+    {
+        win_builder = win_builder
+            .with_undecorated_shadow(true)
+            .with_taskbar_icon(app_icon);
+    }
+
+    let window = win_builder
         .build(&event_loop)
         .expect("Failed to create browser window");
 
     let mut data = BrowserData::load();
+    let mut ext_state = ExtState::default();
 
     // Top Chrome Shell WebView
     let ui_proxy = proxy.clone();
-    let chrome_webview = WebViewBuilder::new()
+    let mut chrome_builder = WebViewBuilder::new()
         .with_bounds(chrome_bounds(&window))
         .with_html(chrome_ui_html())
         .with_initialization_script(SHORTCUTS_SCRIPT)
@@ -296,8 +396,15 @@ fn main() -> wry::Result<()> {
             if let Ok(cmd) = serde_json::from_str::<IpcCommand>(req.body()) {
                 let _ = ui_proxy.send_event(UserEvent::Ipc(cmd));
             }
-        })
-        .build_as_child(&window)?;
+        });
+
+    #[cfg(target_os = "windows")]
+    {
+        chrome_builder = chrome_builder.with_browser_extensions_enabled(true);
+    }
+
+    let chrome_webview = chrome_builder.build_as_child(&window)?;
+    request_extension_list(&chrome_webview, proxy.clone());
 
     // Initial tab
     let mut next_tab_id: usize = 1;
@@ -307,6 +414,7 @@ fn main() -> wry::Result<()> {
         &window,
         proxy.clone(),
         &data,
+        &ext_state,
     )?;
     let mut active_tab_id = first_tab.id;
     next_tab_id += 1;
@@ -344,7 +452,7 @@ fn main() -> wry::Result<()> {
                             window.set_title(&format!("{} - RustChrome", tab.title));
                         }
                     }
-                    sync_ui(&chrome_webview, &tabs, active_tab_id, &data);
+                    sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
                 }
                 UserEvent::TabPageLoad { tab_id, event, url } => {
                     if let Some(tab) = tabs.iter_mut().find(|t| t.id == tab_id) {
@@ -364,37 +472,97 @@ fn main() -> wry::Result<()> {
                             }
                         }
                     }
-                    sync_ui(&chrome_webview, &tabs, active_tab_id, &data);
+                    sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
                 }
                 UserEvent::TabNewWindow { url } => {
                     let target = normalize_input(&url);
-                    if let Ok(tab) = create_tab(next_tab_id, &target, &window, proxy.clone(), &data)
-                    {
+                    if let Ok(tab) = create_tab(
+                        next_tab_id,
+                        &target,
+                        &window,
+                        proxy.clone(),
+                        &data,
+                        &ext_state,
+                    ) {
                         active_tab_id = tab.id;
                         next_tab_id += 1;
                         tabs.push(tab);
                         update_tab_visibility(&tabs, active_tab_id);
-                        sync_ui(&chrome_webview, &tabs, active_tab_id, &data);
+                        sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
                     }
+                }
+                UserEvent::ExtensionExtracted { result } => match result {
+                    Ok(folder) => {
+                        #[cfg(target_os = "windows")]
+                        {
+                            let add_proxy = proxy.clone();
+                            extensions::add_extension(&chrome_webview, &folder, move |res| {
+                                let _ = add_proxy.send_event(UserEvent::ExtensionAdded { result: res });
+                            });
+                        }
+                    }
+                    Err(err) => {
+                        ext_state.installing = false;
+                        ext_state.status_msg = Some(err);
+                        ext_state.status_is_error = true;
+                        refresh_internal_tabs(&mut tabs, &data, &ext_state);
+                        sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
+                    }
+                },
+                UserEvent::ExtensionAdded { result } => {
+                    ext_state.installing = false;
+                    match result {
+                        Ok(info) => {
+                            ext_state.status_msg = Some(format!(
+                                "Đã cài đặt thành công tiện ích: {} (ID: {})",
+                                info.name, info.id
+                            ));
+                            ext_state.status_is_error = false;
+                            request_extension_list(&chrome_webview, proxy.clone());
+                        }
+                        Err(err) => {
+                            ext_state.status_msg = Some(err);
+                            ext_state.status_is_error = true;
+                        }
+                    }
+                    refresh_internal_tabs(&mut tabs, &data, &ext_state);
+                    sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
+                }
+                UserEvent::ExtensionsListed { list } => {
+                    ext_state.installed = list;
+                    refresh_internal_tabs(&mut tabs, &data, &ext_state);
+                    sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
+                }
+                UserEvent::ExtensionStatus { message, is_error } => {
+                    ext_state.status_msg = Some(message);
+                    ext_state.status_is_error = is_error;
+                    request_extension_list(&chrome_webview, proxy.clone());
+                    refresh_internal_tabs(&mut tabs, &data, &ext_state);
+                    sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
                 }
                 UserEvent::Ipc(cmd) => match cmd {
                     IpcCommand::UiReady => {
-                        sync_ui(&chrome_webview, &tabs, active_tab_id, &data);
+                        sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
                     }
                     IpcCommand::NewTab { url } => {
                         let target = url
                             .as_deref()
                             .map(normalize_input)
                             .unwrap_or_else(|| "rustchrome://newtab".to_string());
-                        if let Ok(tab) =
-                            create_tab(next_tab_id, &target, &window, proxy.clone(), &data)
-                        {
+                        if let Ok(tab) = create_tab(
+                            next_tab_id,
+                            &target,
+                            &window,
+                            proxy.clone(),
+                            &data,
+                            &ext_state,
+                        ) {
                             active_tab_id = tab.id;
                             next_tab_id += 1;
                             tabs.push(tab);
                             update_tab_visibility(&tabs, active_tab_id);
                             window.set_title("Tab mới - RustChrome");
-                            sync_ui(&chrome_webview, &tabs, active_tab_id, &data);
+                            sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
                         }
                     }
                     IpcCommand::SwitchTab { id } => {
@@ -402,7 +570,7 @@ fn main() -> wry::Result<()> {
                             active_tab_id = id;
                             window.set_title(&format!("{} - RustChrome", tab.title));
                             update_tab_visibility(&tabs, active_tab_id);
-                            sync_ui(&chrome_webview, &tabs, active_tab_id, &data);
+                            sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
                         }
                     }
                     IpcCommand::CloseTab { id } => {
@@ -421,7 +589,7 @@ fn main() -> wry::Result<()> {
                                 window.set_title(&format!("{} - RustChrome", tabs[new_idx].title));
                             }
                             update_tab_visibility(&tabs, active_tab_id);
-                            sync_ui(&chrome_webview, &tabs, active_tab_id, &data);
+                            sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
                         }
                     }
                     IpcCommand::CloseActiveTab => {
@@ -432,16 +600,19 @@ fn main() -> wry::Result<()> {
                     IpcCommand::Navigate { input } | IpcCommand::ContentNavigate { input } => {
                         let target = normalize_input(&input);
                         if let Some(tab) = tabs.iter_mut().find(|t| t.id == active_tab_id) {
-                            load_in_tab(tab, &target, &data);
+                            load_in_tab(tab, &target, &data, &ext_state);
                         }
-                        sync_ui(&chrome_webview, &tabs, active_tab_id, &data);
+                        sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
                     }
                     IpcCommand::OpenInternal { page } => {
+                        if page == "rustchrome://extensions" {
+                            request_extension_list(&chrome_webview, proxy.clone());
+                        }
                         if let Some(tab) = tabs.iter_mut().find(|t| t.id == active_tab_id) {
-                            load_in_tab(tab, &page, &data);
+                            load_in_tab(tab, &page, &data, &ext_state);
                             window.set_title(&format!("{} - RustChrome", tab.title));
                         }
-                        sync_ui(&chrome_webview, &tabs, active_tab_id, &data);
+                        sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
                     }
                     IpcCommand::Back => {
                         if let Some(tab) = tabs.iter().find(|t| t.id == active_tab_id) {
@@ -457,7 +628,7 @@ fn main() -> wry::Result<()> {
                         if let Some(tab) = tabs.iter_mut().find(|t| t.id == active_tab_id) {
                             if tab.url.starts_with("rustchrome://") {
                                 let url = tab.url.clone();
-                                load_in_tab(tab, &url, &data);
+                                load_in_tab(tab, &url, &data, &ext_state);
                             } else {
                                 let _ = tab.webview.evaluate_script("location.reload()");
                             }
@@ -466,39 +637,39 @@ fn main() -> wry::Result<()> {
                     IpcCommand::ToggleBookmark => {
                         if let Some(tab) = tabs.iter().find(|t| t.id == active_tab_id) {
                             data.toggle_bookmark(tab.title.clone(), tab.url.clone());
-                            refresh_internal_tabs(&mut tabs, &data);
-                            sync_ui(&chrome_webview, &tabs, active_tab_id, &data);
+                            refresh_internal_tabs(&mut tabs, &data, &ext_state);
+                            sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
                         }
                     }
                     IpcCommand::RemoveBookmark { url } => {
                         data.remove_bookmark(&url);
-                        refresh_internal_tabs(&mut tabs, &data);
-                        sync_ui(&chrome_webview, &tabs, active_tab_id, &data);
+                        refresh_internal_tabs(&mut tabs, &data, &ext_state);
+                        sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
                     }
                     IpcCommand::ClearHistory => {
                         data.clear_history();
-                        refresh_internal_tabs(&mut tabs, &data);
-                        sync_ui(&chrome_webview, &tabs, active_tab_id, &data);
+                        refresh_internal_tabs(&mut tabs, &data, &ext_state);
+                        sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
                     }
                     IpcCommand::ZoomDelta { delta } => {
                         if let Some(tab) = tabs.iter_mut().find(|t| t.id == active_tab_id) {
                             tab.zoom = (tab.zoom + delta).clamp(0.5, 2.5);
                             let _ = tab.webview.zoom(tab.zoom);
                         }
-                        sync_ui(&chrome_webview, &tabs, active_tab_id, &data);
+                        sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
                     }
                     IpcCommand::ZoomReset => {
                         if let Some(tab) = tabs.iter_mut().find(|t| t.id == active_tab_id) {
                             tab.zoom = 1.0;
                             let _ = tab.webview.zoom(1.0);
                         }
-                        sync_ui(&chrome_webview, &tabs, active_tab_id, &data);
+                        sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
                     }
                     IpcCommand::ToggleTheme => {
                         data.dark_mode = !data.dark_mode;
                         data.save();
-                        refresh_internal_tabs(&mut tabs, &data);
-                        sync_ui(&chrome_webview, &tabs, active_tab_id, &data);
+                        refresh_internal_tabs(&mut tabs, &data, &ext_state);
+                        sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
                     }
                     IpcCommand::ToggleDevtools => {
                         if let Some(tab) = tabs.iter().find(|t| t.id == active_tab_id) {
@@ -513,6 +684,155 @@ fn main() -> wry::Result<()> {
                         let _ = chrome_webview.focus();
                         let _ = chrome_webview
                             .evaluate_script("window.__focusOmnibox && window.__focusOmnibox();");
+                    }
+                    IpcCommand::InstallExtensionFromUrl { input } => {
+                        if ext_state.installing {
+                            return;
+                        }
+                        match extract_cws_extension_id(&input) {
+                            Some(ext_id) => {
+                                ext_state.installing = true;
+                                ext_state.status_msg = Some(format!(
+                                    "Đang tải và giải nén tiện ích ({ext_id}) từ Chrome Web Store..."
+                                ));
+                                ext_state.status_is_error = false;
+
+                                // Open rustchrome://extensions in a new tab if not already on it
+                                let on_ext_page = tabs
+                                    .iter()
+                                    .find(|t| t.id == active_tab_id)
+                                    .map(|t| t.url == "rustchrome://extensions")
+                                    .unwrap_or(false);
+                                if !on_ext_page {
+                                    if let Ok(tab) = create_tab(
+                                        next_tab_id,
+                                        "rustchrome://extensions",
+                                        &window,
+                                        proxy.clone(),
+                                        &data,
+                                        &ext_state,
+                                    ) {
+                                        active_tab_id = tab.id;
+                                        next_tab_id += 1;
+                                        tabs.push(tab);
+                                        update_tab_visibility(&tabs, active_tab_id);
+                                        window.set_title("Tiện ích mở rộng - RustChrome");
+                                    }
+                                } else {
+                                    refresh_internal_tabs(&mut tabs, &data, &ext_state);
+                                }
+
+                                sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
+
+                                let dl_proxy = proxy.clone();
+                                std::thread::spawn(move || {
+                                    let res = extensions::download_and_extract_crx(&ext_id);
+                                    let _ = dl_proxy
+                                        .send_event(UserEvent::ExtensionExtracted { result: res });
+                                });
+                            }
+                            None => {
+                                ext_state.status_msg = Some(
+                                    "Link hoặc ID không hợp lệ. Hãy dán link từ chromewebstore.google.com hoặc ID 32 ký tự."
+                                        .to_string(),
+                                );
+                                ext_state.status_is_error = true;
+                                refresh_internal_tabs(&mut tabs, &data, &ext_state);
+                                sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
+                            }
+                        }
+                    }
+                    IpcCommand::InstallUnpackedExtension => {
+                        if let Some(folder) = rfd::FileDialog::new()
+                            .set_title("Chọn thư mục Extension (chứa manifest.json)")
+                            .pick_folder()
+                        {
+                            if !folder.join("manifest.json").exists() {
+                                ext_state.status_msg = Some(
+                                    "Thư mục đã chọn không chứa file manifest.json.".to_string(),
+                                );
+                                ext_state.status_is_error = true;
+                                refresh_internal_tabs(&mut tabs, &data, &ext_state);
+                                sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
+                            } else {
+                                ext_state.installing = true;
+                                ext_state.status_msg = Some("Đang nạp tiện ích...".to_string());
+                                ext_state.status_is_error = false;
+                                refresh_internal_tabs(&mut tabs, &data, &ext_state);
+                                sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
+
+                                #[cfg(target_os = "windows")]
+                                {
+                                    let add_proxy = proxy.clone();
+                                    extensions::add_extension(&chrome_webview, &folder, move |res| {
+                                        let _ = add_proxy
+                                            .send_event(UserEvent::ExtensionAdded { result: res });
+                                    });
+                                }
+                            }
+                        }
+                    }
+                    IpcCommand::ToggleExtension { id, enabled } => {
+                        #[cfg(target_os = "windows")]
+                        {
+                            let t_proxy = proxy.clone();
+                            extensions::set_extension_enabled(
+                                &chrome_webview,
+                                id,
+                                enabled,
+                                move |res| {
+                                    let (msg, is_err) = match res {
+                                        Ok(()) => (
+                                            if enabled {
+                                                "Đã bật tiện ích.".to_string()
+                                            } else {
+                                                "Đã tắt tiện ích.".to_string()
+                                            },
+                                            false,
+                                        ),
+                                        Err(e) => (format!("Lỗi thay đổi trạng thái: {e}"), true),
+                                    };
+                                    let _ = t_proxy.send_event(UserEvent::ExtensionStatus {
+                                        message: msg,
+                                        is_error: is_err,
+                                    });
+                                },
+                            );
+                        }
+                    }
+                    IpcCommand::RemoveExtension { id } => {
+                        #[cfg(target_os = "windows")]
+                        {
+                            let r_proxy = proxy.clone();
+                            let id_clone = id.clone();
+                            extensions::remove_extension(&chrome_webview, id, move |res| {
+                                let ext_dir = extensions::extensions_root_dir().join(&id_clone);
+                                if ext_dir.exists() {
+                                    let _ = std::fs::remove_dir_all(&ext_dir);
+                                }
+                                let (msg, is_err) = match res {
+                                    Ok(()) => ("Đã xóa tiện ích.".to_string(), false),
+                                    Err(e) => (format!("Lỗi khi xóa tiện ích: {e}"), true),
+                                };
+                                let _ = r_proxy.send_event(UserEvent::ExtensionStatus {
+                                    message: msg,
+                                    is_error: is_err,
+                                });
+                            });
+                        }
+                    }
+                    IpcCommand::WindowDrag => {
+                        let _ = window.drag_window();
+                    }
+                    IpcCommand::WindowMinimize => {
+                        window.set_minimized(true);
+                    }
+                    IpcCommand::WindowToggleMaximize => {
+                        window.set_maximized(!window.is_maximized());
+                    }
+                    IpcCommand::WindowClose => {
+                        data.save();
+                        *control_flow = ControlFlow::Exit;
                     }
                 },
             },

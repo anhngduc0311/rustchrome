@@ -1,0 +1,55 @@
+name: Build & Release RustChrome
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release-windows:
+    name: Build Windows x64 Portable EXE
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Cargo dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Build standalone release EXE
+        run: cargo build --release --target x86_64-pc-windows-msvc
+
+      - name: Prepare release asset
+        shell: pwsh
+        run: |
+          Copy-Item "target\x86_64-pc-windows-msvc\release\rustchrome.exe" "rustchrome.exe"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: RustChrome ${{ github.ref_name }}
+          body: |
+            ## RustChrome ${{ github.ref_name }} (Windows x64 Portable)
+
+            - File `.exe` độc lập (liên kết tĩnh C Runtime, không cần cài VC++ Redistributable hay DLL ngoài)
+            - Giao diện **Frost Snow-Wave Dark Glass** không viền (frameless) kèm nút chuyển Sáng/Tối
+            - Hỗ trợ **Chrome Extensions** (cài 1-click từ Chrome Web Store, cài theo link/ID, Load Unpacked)
+            - Đa tab, thanh địa chỉ/tìm kiếm Google, Dấu trang, Lịch sử, Phóng to/Thu nhỏ và DevTools (`F12`)
+          files: rustchrome.exe
