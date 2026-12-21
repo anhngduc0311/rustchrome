@@ -2276,10 +2276,13 @@ dependencies = [
 name = "rustchrome"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "dirs",
+ "rand 0.8.8",
  "rfd",
  "serde",
  "serde_json",
+ "sha2",
  "tao",
  "ureq",
  "url",

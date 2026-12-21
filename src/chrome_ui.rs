@@ -469,6 +469,46 @@ pub fn chrome_ui_html() -> &'static str {
   body.light .ext-badge { color: #ffffff; }
   .ext-badge.visible { display: flex; }
 
+  .profile-btn {
+    width: 30px;
+    height: 30px;
+    margin-left: 2px;
+    border-radius: 50%;
+    border: 1.5px solid var(--border-color);
+    background: var(--omnibox-bg);
+    color: var(--text-secondary);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    overflow: visible;
+    flex-shrink: 0;
+    transition: border-color 0.14s, background 0.14s;
+  }
+  .profile-btn:hover {
+    border-color: var(--accent);
+    color: var(--text-primary);
+  }
+  .profile-btn img {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    object-fit: cover;
+  }
+  .sync-dot {
+    position: absolute;
+    bottom: -1px;
+    right: -1px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #34A853;
+    border: 1.5px solid var(--shell-bg-2);
+    display: none;
+  }
+  .sync-dot.visible { display: block; }
+
   /* Bookmarks bar: 31px */
   .bookmarks-bar {
     height: 31px;
@@ -642,6 +682,10 @@ pub fn chrome_ui_html() -> &'static str {
       <button class="nav-btn" id="btnDevTools" title="DevTools (F12)">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
       </button>
+      <button class="profile-btn" id="btnProfile" title="Đăng nhập Google & Đồng bộ">
+        <span id="profileIcon"></span>
+        <span class="sync-dot" id="syncDot"></span>
+      </button>
     </div>
 
     <!-- Bookmarks bar -->
@@ -660,7 +704,8 @@ pub fn chrome_ui_html() -> &'static str {
       close: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
       plus: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
       globe: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg>',
-      download: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>'
+      download: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
+      user: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>'
     };
 
     function faviconUrl(rawUrl) {
@@ -699,6 +744,9 @@ pub fn chrome_ui_html() -> &'static str {
     const btnTheme = document.getElementById('btnTheme');
     const btnCwsInstall = document.getElementById('btnCwsInstall');
     const extBadge = document.getElementById('extBadge');
+    const btnProfile = document.getElementById('btnProfile');
+    const profileIcon = document.getElementById('profileIcon');
+    const syncDot = document.getElementById('syncDot');
     const tabStrip = document.getElementById('tabStrip');
     const bookmarksBar = document.getElementById('bookmarksBar');
 
@@ -728,6 +776,7 @@ pub fn chrome_ui_html() -> &'static str {
     document.getElementById('btnBookmarks').onclick = () => send({ type: 'open_internal', page: 'rustchrome://bookmarks' });
     btnTheme.onclick = () => send({ type: 'toggle_theme' });
     document.getElementById('btnDevTools').onclick = () => send({ type: 'toggle_devtools' });
+    btnProfile.onclick = () => send({ type: 'open_internal', page: 'rustchrome://sync' });
 
     omnibox.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
@@ -852,6 +901,22 @@ pub fn chrome_ui_html() -> &'static str {
       const extCount = state.extension_count || 0;
       extBadge.textContent = extCount;
       extBadge.classList.toggle('visible', extCount > 0);
+
+      // Google Profile Avatar
+      syncDot.classList.toggle('visible', !!state.google_signed_in);
+      if (state.google_signed_in && state.google_picture) {
+        profileIcon.innerHTML = '';
+        const img = document.createElement('img');
+        img.src = state.google_picture;
+        img.onerror = () => { profileIcon.innerHTML = ICONS.user; };
+        profileIcon.appendChild(img);
+        btnProfile.title = (state.google_name || 'Google') + (state.google_email ? '\n' + state.google_email : '') + '\n(Nhấn để đồng bộ)';
+      } else {
+        profileIcon.innerHTML = ICONS.user;
+        btnProfile.title = state.google_signed_in
+          ? (state.google_email || 'Đã đăng nhập Google')
+          : 'Đăng nhập Google & Đồng bộ dấu trang';
+      }
 
       // Bookmarks bar
       bookmarksBar.innerHTML = '';
