@@ -7,6 +7,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub struct Bookmark {
     pub title: String,
     pub url: String,
+    #[serde(default)]
+    pub folder: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -16,54 +18,13 @@ pub struct HistoryEntry {
     pub timestamp: u64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-pub struct GoogleAuthData {
-    #[serde(default)]
-    pub client_id: String,
-    #[serde(default)]
-    pub client_secret: String,
-    #[serde(default)]
-    pub access_token: String,
-    #[serde(default)]
-    pub refresh_token: String,
-    #[serde(default)]
-    pub expires_at: u64,
-    #[serde(default)]
-    pub user_name: String,
-    #[serde(default)]
-    pub user_email: String,
-    #[serde(default)]
-    pub user_picture: String,
-    #[serde(default)]
-    pub drive_file_id: String,
-    #[serde(default)]
-    pub last_synced: u64,
-}
-
-impl GoogleAuthData {
-    pub fn is_signed_in(&self) -> bool {
-        !self.refresh_token.is_empty() || !self.access_token.is_empty()
-    }
-
-    pub fn sign_out(&mut self) {
-        self.access_token.clear();
-        self.refresh_token.clear();
-        self.expires_at = 0;
-        self.user_name.clear();
-        self.user_email.clear();
-        self.user_picture.clear();
-        self.drive_file_id.clear();
-        self.last_synced = 0;
-    }
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BrowserData {
     pub bookmarks: Vec<Bookmark>,
+    #[serde(default)]
+    pub bookmark_folders: Vec<String>,
     pub history: Vec<HistoryEntry>,
     pub dark_mode: bool,
-    #[serde(default)]
-    pub google: GoogleAuthData,
 }
 
 impl Default for BrowserData {
@@ -73,27 +34,32 @@ impl Default for BrowserData {
                 Bookmark {
                     title: "Google".into(),
                     url: "https://www.google.com".into(),
+                    folder: None,
                 },
                 Bookmark {
                     title: "YouTube".into(),
                     url: "https://www.youtube.com".into(),
+                    folder: None,
                 },
                 Bookmark {
                     title: "GitHub".into(),
                     url: "https://github.com".into(),
+                    folder: None,
                 },
                 Bookmark {
                     title: "Wikipedia".into(),
                     url: "https://vi.wikipedia.org".into(),
+                    folder: None,
                 },
                 Bookmark {
                     title: "Rust Lang".into(),
                     url: "https://www.rust-lang.org".into(),
+                    folder: None,
                 },
             ],
+            bookmark_folders: Vec::new(),
             history: Vec::new(),
             dark_mode: true,
-            google: GoogleAuthData::default(),
         }
     }
 }
@@ -154,10 +120,80 @@ impl BrowserData {
             self.bookmarks.push(Bookmark {
                 title: clean_title,
                 url,
+                folder: None,
             });
             self.save();
             true
         }
+    }
+
+    pub fn create_folder(&mut self, name: &str) -> Option<String> {
+        let clean = name.trim().to_string();
+        if clean.is_empty() {
+            return None;
+        }
+        if !self.bookmark_folders.iter().any(|f| f.eq_ignore_ascii_case(&clean)) {
+            self.bookmark_folders.push(clean.clone());
+            self.save();
+        }
+        Some(clean)
+    }
+
+    pub fn delete_folder(&mut self, name: &str) {
+        self.bookmark_folders.retain(|f| f != name);
+        for bm in &mut self.bookmarks {
+            if bm.folder.as_deref() == Some(name) {
+                bm.folder = None;
+            }
+        }
+        self.save();
+    }
+
+    pub fn move_bookmark_to_folder(&mut self, url: &str, folder: Option<String>) {
+        if let Some(ref f) = folder {
+            self.create_folder(f);
+        }
+        let normalized = url.trim_end_matches('/');
+        if let Some(bm) = self
+            .bookmarks
+            .iter_mut()
+            .find(|b| b.url.trim_end_matches('/') == normalized)
+        {
+            bm.folder = folder;
+            self.save();
+        }
+    }
+
+    pub fn add_or_move_bookmark(&mut self, title: String, url: String, folder: Option<String>) {
+        if url.starts_with("rustchrome://") || url.is_empty() {
+            return;
+        }
+        if let Some(ref f) = folder {
+            self.create_folder(f);
+        }
+        let normalized = url.trim_end_matches('/');
+        if let Some(bm) = self
+            .bookmarks
+            .iter_mut()
+            .find(|b| b.url.trim_end_matches('/') == normalized)
+        {
+            bm.folder = folder;
+            if !title.trim().is_empty() {
+                bm.title = title;
+            }
+        } else {
+            let clean_title = if title.trim().is_empty() {
+                url.clone()
+            } else {
+                title
+            };
+            self.bookmarks.push(Bookmark {
+                title: clean_title,
+                url,
+                folder,
+            });
+        }
+        self.save();
     }
 
     pub fn remove_bookmark(&mut self, url: &str) {
@@ -343,7 +379,11 @@ impl BrowserData {
                         raw_title
                     };
                     if raw_url.starts_with("http://") || raw_url.starts_with("https://") {
-                        parsed.push(Bookmark { title, url: raw_url });
+                        parsed.push(Bookmark {
+                            title,
+                            url: raw_url,
+                            folder: None,
+                        });
                     }
                     pos = text_end;
                     continue;

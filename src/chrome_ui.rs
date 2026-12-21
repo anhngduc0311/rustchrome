@@ -469,46 +469,6 @@ pub fn chrome_ui_html() -> &'static str {
   body.light .ext-badge { color: #ffffff; }
   .ext-badge.visible { display: flex; }
 
-  .profile-btn {
-    width: 30px;
-    height: 30px;
-    margin-left: 2px;
-    border-radius: 50%;
-    border: 1.5px solid var(--border-color);
-    background: var(--omnibox-bg);
-    color: var(--text-secondary);
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    position: relative;
-    overflow: visible;
-    flex-shrink: 0;
-    transition: border-color 0.14s, background 0.14s;
-  }
-  .profile-btn:hover {
-    border-color: var(--accent);
-    color: var(--text-primary);
-  }
-  .profile-btn img {
-    width: 26px;
-    height: 26px;
-    border-radius: 50%;
-    object-fit: cover;
-  }
-  .sync-dot {
-    position: absolute;
-    bottom: -1px;
-    right: -1px;
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    background: #34A853;
-    border: 1.5px solid var(--shell-bg-2);
-    display: none;
-  }
-  .sync-dot.visible { display: block; }
-
   /* Bookmarks bar: 31px */
   .bookmarks-bar {
     height: 31px;
@@ -551,6 +511,45 @@ pub fn chrome_ui_html() -> &'static str {
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .bm-folder {
+    color: var(--text-primary);
+    font-weight: 500;
+  }
+  .bm-folder svg {
+    color: #fbbc05;
+    flex-shrink: 0;
+  }
+  .inline-folder-form {
+    display: none;
+    align-items: center;
+    gap: 4px;
+    background: var(--omnibox-bg);
+    border: 1px solid var(--accent);
+    border-radius: 12px;
+    padding: 0 6px;
+    height: 24px;
+    flex-shrink: 0;
+  }
+  .inline-folder-form.visible { display: flex; }
+  .inline-folder-input {
+    width: 140px;
+    border: none;
+    background: transparent;
+    color: var(--text-primary);
+    font-size: 12px;
+    outline: none;
+    user-select: text;
+  }
+  .inline-folder-ok, .inline-folder-cancel {
+    border: none;
+    background: transparent;
+    color: var(--accent);
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 0 4px;
+  }
+  .inline-folder-cancel { color: var(--text-secondary); }
 </style>
 </head>
 <body>
@@ -682,10 +681,6 @@ pub fn chrome_ui_html() -> &'static str {
       <button class="nav-btn" id="btnDevTools" title="DevTools (F12)">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
       </button>
-      <button class="profile-btn" id="btnProfile" title="Đăng nhập Google & Đồng bộ">
-        <span id="profileIcon"></span>
-        <span class="sync-dot" id="syncDot"></span>
-      </button>
     </div>
 
     <!-- Bookmarks bar -->
@@ -705,7 +700,7 @@ pub fn chrome_ui_html() -> &'static str {
       plus: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
       globe: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg>',
       download: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
-      user: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>'
+      folder: '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg>'
     };
 
     function faviconUrl(rawUrl) {
@@ -744,9 +739,6 @@ pub fn chrome_ui_html() -> &'static str {
     const btnTheme = document.getElementById('btnTheme');
     const btnCwsInstall = document.getElementById('btnCwsInstall');
     const extBadge = document.getElementById('extBadge');
-    const btnProfile = document.getElementById('btnProfile');
-    const profileIcon = document.getElementById('profileIcon');
-    const syncDot = document.getElementById('syncDot');
     const tabStrip = document.getElementById('tabStrip');
     const bookmarksBar = document.getElementById('bookmarksBar');
 
@@ -757,6 +749,33 @@ pub fn chrome_ui_html() -> &'static str {
 
     let lastActiveTabId = null;
     let currentCwsExtId = null;
+    let pendingFolderMoveUrl = null;
+
+    // Suppress WebView2 default context menu on Chrome UI (except text inputs)
+    window.addEventListener('contextmenu', (e) => {
+      if (e.target && (e.target.id === 'omnibox' || e.target.classList.contains('inline-folder-input'))) {
+        return;
+      }
+      e.preventDefault();
+    });
+
+    bookmarksBar.addEventListener('contextmenu', (e) => {
+      if (e.target === bookmarksBar) {
+        e.preventDefault();
+        send({ type: 'bar_context_menu' });
+      }
+    });
+
+    window.__promptNewFolder = function(moveUrl) {
+      pendingFolderMoveUrl = moveUrl || null;
+      const form = document.getElementById('inlineFolderForm');
+      const inp = document.getElementById('inlineFolderInput');
+      if (form && inp) {
+        form.classList.add('visible');
+        inp.value = '';
+        inp.focus();
+      }
+    };
 
     document.getElementById('btnBack').onclick = () => send({ type: 'back' });
     document.getElementById('btnForward').onclick = () => send({ type: 'forward' });
@@ -776,7 +795,6 @@ pub fn chrome_ui_html() -> &'static str {
     document.getElementById('btnBookmarks').onclick = () => send({ type: 'open_internal', page: 'rustchrome://bookmarks' });
     btnTheme.onclick = () => send({ type: 'toggle_theme' });
     document.getElementById('btnDevTools').onclick = () => send({ type: 'toggle_devtools' });
-    btnProfile.onclick = () => send({ type: 'open_internal', page: 'rustchrome://sync' });
 
     omnibox.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
@@ -902,29 +920,55 @@ pub fn chrome_ui_html() -> &'static str {
       extBadge.textContent = extCount;
       extBadge.classList.toggle('visible', extCount > 0);
 
-      // Google Profile Avatar
-      syncDot.classList.toggle('visible', !!state.google_signed_in);
-      if (state.google_signed_in && state.google_picture) {
-        profileIcon.innerHTML = '';
-        const img = document.createElement('img');
-        img.src = state.google_picture;
-        img.onerror = () => { profileIcon.innerHTML = ICONS.user; };
-        profileIcon.appendChild(img);
-        btnProfile.title = (state.google_name || 'Google') + (state.google_email ? '\n' + state.google_email : '') + '\n(Nhấn để đồng bộ)';
-      } else {
-        profileIcon.innerHTML = ICONS.user;
-        btnProfile.title = state.google_signed_in
-          ? (state.google_email || 'Đã đăng nhập Google')
-          : 'Đăng nhập Google & Đồng bộ dấu trang';
+      // Bookmarks bar: Folders + Root bookmarks + Inline folder creator
+      bookmarksBar.innerHTML = '';
+
+      const inlineForm = document.createElement('form');
+      inlineForm.id = 'inlineFolderForm';
+      inlineForm.className = 'inline-folder-form';
+      inlineForm.innerHTML = '<input id="inlineFolderInput" class="inline-folder-input" type="text" placeholder="Tên thư mục mới..." /><button class="inline-folder-ok" type="submit">Tạo</button><button class="inline-folder-cancel" type="button">&times;</button>';
+      inlineForm.onsubmit = (e) => {
+        e.preventDefault();
+        const name = inlineForm.querySelector('#inlineFolderInput').value.trim();
+        if (name) {
+          send({ type: 'create_folder', name: name, move_url: pendingFolderMoveUrl });
+        }
+        pendingFolderMoveUrl = null;
+        inlineForm.classList.remove('visible');
+      };
+      inlineForm.querySelector('.inline-folder-cancel').onclick = () => {
+        pendingFolderMoveUrl = null;
+        inlineForm.classList.remove('visible');
+      };
+      bookmarksBar.appendChild(inlineForm);
+
+      const folders = state.bookmark_folders || [];
+      for (const folderName of folders) {
+        const fb = document.createElement('button');
+        fb.className = 'bm-item bm-folder';
+        fb.title = 'Thư mục: ' + folderName + '\n(Click trái để mở, chuột phải để thêm trang hiện tại)';
+        fb.onclick = () => send({ type: 'open_folder_menu', folder: folderName });
+        fb.oncontextmenu = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          send({ type: 'folder_context_menu', folder: folderName });
+        };
+        fb.innerHTML = ICONS.folder + '<span class="bm-label"></span>';
+        fb.querySelector('.bm-label').textContent = folderName;
+        bookmarksBar.appendChild(fb);
       }
 
-      // Bookmarks bar
-      bookmarksBar.innerHTML = '';
       for (const bm of state.bookmarks) {
+        if (bm.folder) continue; // shown inside its folder dropdown
         const b = document.createElement('button');
         b.className = 'bm-item';
-        b.title = bm.title + '\n' + bm.url;
+        b.title = bm.title + '\n' + bm.url + '\n(Chuột phải để thêm vào thư mục hoặc xóa)';
         b.onclick = () => send({ type: 'navigate', input: bm.url });
+        b.oncontextmenu = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          send({ type: 'bookmark_context_menu', url: bm.url });
+        };
 
         const fav = faviconUrl(bm.url);
         if (fav) {

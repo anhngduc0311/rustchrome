@@ -1,5 +1,5 @@
 use crate::extensions::ExtensionInfo;
-use crate::storage::{Bookmark, GoogleAuthData, HistoryEntry};
+use crate::storage::{Bookmark, HistoryEntry};
 
 fn escape_html(s: &str) -> String {
     s.replace('&', "&amp;")
@@ -226,7 +226,6 @@ pub fn new_tab_html(bookmarks: &[Bookmark], dark_mode: bool) -> String {
 </head>
 <body>
   <div class="top-links">
-    <button class="top-pill" onclick="openPage('rustchrome://sync')">Đồng bộ Google</button>
     <button class="top-pill" onclick="openPage('rustchrome://extensions')">Tiện ích</button>
     <button class="top-pill" onclick="openPage('rustchrome://bookmarks')">Dấu trang</button>
     <button class="top-pill" onclick="openPage('rustchrome://history')">Lịch sử</button>
@@ -391,12 +390,24 @@ pub fn history_html(history: &[HistoryEntry], dark_mode: bool) -> String {
     )
 }
 
-pub fn bookmarks_html(bookmarks: &[Bookmark], dark_mode: bool) -> String {
+pub fn bookmarks_html(bookmarks: &[Bookmark], folders: &[String], dark_mode: bool) -> String {
     let (bg, text, card_bg, border, muted, input_bg) = if dark_mode {
         ("#1e1f22", "#e3e3e3", "#2b2d31", "#3c3f45", "#9aa0a6", "#23252a")
     } else {
         ("#f4f6fa", "#1f1f1f", "#ffffff", "#e0e3eb", "#5f6368", "#ffffff")
     };
+
+    let folder_chips: String = folders
+        .iter()
+        .map(|f| {
+            let fe = escape_html(f);
+            let fjs = serde_json::to_string(f).unwrap_or_else(|_| "\"\"".into());
+            let count = bookmarks.iter().filter(|b| b.folder.as_deref() == Some(f.as_str())).count();
+            format!(
+                r#"<div class="folder-chip"><span>📁 {fe} ({count})</span><button class="chip-del" onclick='delFolder({fjs})' title="Xóa thư mục">&times;</button></div>"#
+            )
+        })
+        .collect();
 
     let rows: String = if bookmarks.is_empty() {
         r#"<div class="empty">Chưa có dấu trang nào. Nhấn biểu tượng ngôi sao trên thanh địa chỉ để lưu trang.</div>"#.to_string()
@@ -408,6 +419,12 @@ pub fn bookmarks_html(bookmarks: &[Bookmark], dark_mode: bool) -> String {
                 let url = escape_html(&b.url);
                 let fav = favicon_url(&b.url);
                 let url_js = serde_json::to_string(&b.url).unwrap_or_else(|_| "\"\"".into());
+                let mut opts = String::from(r#"<option value="">Thanh dấu trang</option>"#);
+                for f in folders {
+                    let fe = escape_html(f);
+                    let sel = if b.folder.as_deref() == Some(f.as_str()) { " selected" } else { "" };
+                    opts.push_str(&format!(r#"<option value="{fe}"{sel}>📁 {fe}</option>"#));
+                }
                 format!(
                     r#"<div class="row" data-search="{title} {url}">
                         <a class="item" href="{url}">
@@ -417,6 +434,7 @@ pub fn bookmarks_html(bookmarks: &[Bookmark], dark_mode: bool) -> String {
                               <div class="item-url">{url}</div>
                             </div>
                         </a>
+                        <select class="folder-sel" onchange='moveBm({url_js}, this.value)'>{opts}</select>
                         <button class="del-btn" onclick='removeBm({url_js})' title="Xóa dấu trang">Xóa</button>
                     </div>"#
                 )
@@ -498,6 +516,42 @@ pub fn bookmarks_html(bookmarks: &[Bookmark], dark_mode: bool) -> String {
     cursor: pointer;
   }}
   .del-btn:hover {{ background: rgba(217,48,37,0.1); }}
+  .folder-bar {{
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }}
+  .folder-chip {{
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border-radius: 16px;
+    background: {card_bg};
+    border: 1px solid {border};
+    font-size: 12.5px;
+  }}
+  .chip-del {{
+    border: none;
+    background: transparent;
+    color: {muted};
+    cursor: pointer;
+    font-size: 14px;
+  }}
+  .chip-del:hover {{ color: #d93025; }}
+  .folder-sel {{
+    height: 30px;
+    padding: 0 8px;
+    border-radius: 10px;
+    border: 1px solid {border};
+    background: {input_bg};
+    color: {text};
+    font-size: 12px;
+    margin-right: 8px;
+    outline: none;
+  }}
   .empty {{ padding: 40px; text-align: center; color: {muted}; }}
 </style>
 </head>
@@ -511,12 +565,26 @@ pub fn bookmarks_html(bookmarks: &[Bookmark], dark_mode: bool) -> String {
         <button class="del-btn" style="color:inherit;margin-right:0;" onclick="if(window.ipc) window.ipc.postMessage(JSON.stringify({{type:'export_bookmarks_html'}}))">Xuất HTML</button>
       </div>
     </div>
+    <div class="folder-bar">
+      <form id="newFolderForm" style="display:flex;gap:6px;">
+        <input id="newFolderName" class="filter" style="width:200px;height:32px;" type="text" placeholder="Tên thư mục mới..." />
+        <button class="del-btn" style="color:#4285F4;border-color:#4285F4;margin-right:0;" type="submit">+ Tạo thư mục</button>
+      </form>
+      {folder_chips}
+    </div>
     <div class="list">{rows}</div>
   </div>
   <script>
-    function removeBm(url) {{
-      if (window.ipc) window.ipc.postMessage(JSON.stringify({{ type: 'remove_bookmark', url: url }}));
-    }}
+    function post(obj) {{ if (window.ipc) window.ipc.postMessage(JSON.stringify(obj)); }}
+    function removeBm(url) {{ post({{ type: 'remove_bookmark', url: url }}); }}
+    function moveBm(url, folder) {{ post({{ type: 'move_bookmark_to_folder', url: url, folder: folder || null }}); }}
+    function delFolder(name) {{ post({{ type: 'delete_folder', name: name }}); }}
+    document.getElementById('newFolderForm').addEventListener('submit', function(e) {{
+      e.preventDefault();
+      var name = document.getElementById('newFolderName').value.trim();
+      if (!name) return;
+      post({{ type: 'create_folder', name: name, move_url: null }});
+    }});
     document.getElementById('filter').addEventListener('input', function(e) {{
       var q = e.target.value.toLowerCase();
       document.querySelectorAll('.row').forEach(function(el) {{
@@ -808,303 +876,6 @@ pub fn extensions_html(
     function removeExt(id) {{
       post({{ type: 'remove_extension', id: id }});
     }}
-  </script>
-</body>
-</html>"##
-    )
-}
-
-pub fn sync_html(
-    google: &GoogleAuthData,
-    bookmark_count: usize,
-    syncing: bool,
-    status_msg: Option<&str>,
-    is_error: bool,
-    dark_mode: bool,
-) -> String {
-    let (bg, text, card_bg, border, muted, input_bg, ok_text, err_text) = if dark_mode {
-        (
-            "#1e1f22", "#e3e3e3", "#2b2d31", "#3c3f45", "#9aa0a6", "#23252a", "#81c995", "#f28b82",
-        )
-    } else {
-        (
-            "#f4f6fa", "#1f1f1f", "#ffffff", "#e0e3eb", "#5f6368", "#ffffff", "#146c2e", "#c5221f",
-        )
-    };
-
-    let banner = match status_msg {
-        Some(msg) if !msg.is_empty() => {
-            let escaped = escape_html(msg);
-            let cls = if is_error { "banner error" } else { "banner ok" };
-            format!(r#"<div class="{cls}">{escaped}</div>"#)
-        }
-        _ => String::new(),
-    };
-
-    let client_id = escape_html(&google.client_id);
-    let client_secret = escape_html(&google.client_secret);
-
-    let account_card = if google.is_signed_in() {
-        let name = escape_html(if google.user_name.is_empty() {
-            "Tài khoản Google"
-        } else {
-            &google.user_name
-        });
-        let email = escape_html(&google.user_email);
-        let pic = escape_html(&google.user_picture);
-        let avatar = if !pic.is_empty() {
-            format!(r#"<img class="avatar" src="{pic}" alt="" />"#)
-        } else {
-            r#"<div class="avatar fallback">G</div>"#.to_string()
-        };
-        let sync_btn_label = if syncing {
-            "Đang đồng bộ..."
-        } else {
-            "Đồng bộ ngay"
-        };
-        let disabled = if syncing { "disabled" } else { "" };
-
-        format!(
-            r#"<div class="card profile-card">
-                <div class="profile-left">
-                    {avatar}
-                    <div>
-                        <div class="profile-name">{name}</div>
-                        <div class="profile-email">{email}</div>
-                        <div class="profile-meta">Đang lưu {bookmark_count} dấu trang &bull; Tự động đồng bộ lên Google Drive (appDataFolder)</div>
-                    </div>
-                </div>
-                <div class="profile-actions">
-                    <button class="btn-primary" {disabled} onclick="post({{type:'google_sync_now'}})">{sync_btn_label}</button>
-                    <button class="btn-danger" onclick="post({{type:'google_sign_out'}})">Đăng xuất</button>
-                </div>
-            </div>"#
-        )
-    } else {
-        let disabled = if syncing { "disabled" } else { "" };
-        let label = if syncing {
-            "Đang chờ đăng nhập trên trình duyệt..."
-        } else {
-            "Đăng nhập bằng Google"
-        };
-        format!(
-            r##"<div class="card signin-card">
-                <div>
-                    <div class="card-title">Đồng bộ dấu trang với tài khoản Google</div>
-                    <div class="card-desc">Đăng nhập Google để tự động lưu và đồng bộ {bookmark_count} dấu trang của bạn lên thư mục riêng tư trên Google Drive, dùng chung giữa nhiều máy tính.</div>
-                </div>
-                <button class="btn-google" {disabled} onclick="post({{type:'google_sign_in'}})">
-                    <svg width="18" height="18" viewBox="0 0 24 24">
-                        <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/>
-                        <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/>
-                        <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29A11.99 11.99 0 0 0 0 12c0 1.92.46 3.74 1.29 5.38l3.98-3.09z"/>
-                        <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/>
-                    </svg>
-                    <span>{label}</span>
-                </button>
-            </div>"##
-        )
-    };
-
-    format!(
-        r##"<!DOCTYPE html>
-<html lang="vi">
-<head>
-<meta charset="UTF-8" />
-<title>Tài khoản &amp; Đồng bộ Google</title>
-<style>
-  * {{ box-sizing: border-box; margin: 0; padding: 0; }}
-  body {{
-    font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
-    background: {bg};
-    color: {text};
-    padding: 28px;
-  }}
-  .container {{ max-width: 860px; margin: 0 auto; }}
-  h1 {{ font-size: 22px; font-weight: 600; margin-bottom: 18px; }}
-  .banner {{
-    padding: 12px 16px;
-    border-radius: 12px;
-    margin-bottom: 16px;
-    font-size: 13.5px;
-  }}
-  .banner.ok {{
-    background: rgba(20, 108, 46, 0.14);
-    border: 1px solid rgba(20, 108, 46, 0.35);
-    color: {ok_text};
-  }}
-  .banner.error {{
-    background: rgba(217, 48, 37, 0.14);
-    border: 1px solid rgba(217, 48, 37, 0.35);
-    color: {err_text};
-  }}
-  .card {{
-    background: {card_bg};
-    border: 1px solid {border};
-    border-radius: 14px;
-    padding: 20px;
-    margin-bottom: 16px;
-  }}
-  .profile-card, .signin-card {{
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 16px;
-  }}
-  .profile-left {{ display: flex; align-items: center; gap: 14px; }}
-  .avatar {{
-    width: 52px;
-    height: 52px;
-    border-radius: 50%;
-    object-fit: cover;
-    border: 2px solid #4285F4;
-  }}
-  .avatar.fallback {{
-    background: #4285F4;
-    color: #fff;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 22px;
-    font-weight: 700;
-  }}
-  .profile-name {{ font-size: 16px; font-weight: 600; }}
-  .profile-email {{ font-size: 13px; color: {muted}; margin-top: 2px; }}
-  .profile-meta {{ font-size: 12px; color: {ok_text}; margin-top: 4px; }}
-  .profile-actions {{ display: flex; gap: 10px; flex-wrap: wrap; }}
-  .card-title {{ font-size: 15px; font-weight: 600; margin-bottom: 6px; }}
-  .card-desc {{ font-size: 13px; color: {muted}; line-height: 1.55; max-width: 520px; }}
-  .btn-google {{
-    height: 42px;
-    padding: 0 20px;
-    border-radius: 21px;
-    border: 1px solid {border};
-    background: #ffffff;
-    color: #1f1f1f;
-    font-size: 13.5px;
-    font-weight: 600;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    box-shadow: 0 1px 4px rgba(0,0,0,0.12);
-  }}
-  .btn-google:hover {{ background: #f8f9fa; }}
-  .btn-google:disabled, .btn-primary:disabled {{ opacity: 0.65; cursor: wait; }}
-  .btn-primary {{
-    height: 38px;
-    padding: 0 18px;
-    border-radius: 19px;
-    border: none;
-    background: #0b57d0;
-    color: #fff;
-    font-size: 13px;
-    font-weight: 500;
-    cursor: pointer;
-  }}
-  .btn-primary:hover {{ opacity: 0.92; }}
-  .btn-secondary {{
-    height: 38px;
-    padding: 0 16px;
-    border-radius: 19px;
-    border: 1px solid {border};
-    background: transparent;
-    color: {text};
-    font-size: 13px;
-    cursor: pointer;
-  }}
-  .btn-secondary:hover {{ background: rgba(66,133,244,0.08); }}
-  .btn-danger {{
-    height: 38px;
-    padding: 0 16px;
-    border-radius: 19px;
-    border: 1px solid {border};
-    background: transparent;
-    color: {err_text};
-    font-size: 13px;
-    cursor: pointer;
-  }}
-  .btn-danger:hover {{ background: rgba(217,48,37,0.1); }}
-  .field-row {{ display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }}
-  .field-row label {{ font-size: 12.5px; color: {muted}; }}
-  .field-input {{
-    height: 38px;
-    padding: 0 14px;
-    border-radius: 10px;
-    border: 1px solid {border};
-    background: {input_bg};
-    color: {text};
-    font-size: 13px;
-    outline: none;
-  }}
-  .field-input:focus {{ border-color: #0b57d0; }}
-  .guide {{
-    margin-top: 14px;
-    padding-top: 12px;
-    border-top: 1px solid {border};
-    font-size: 12.5px;
-    color: {muted};
-    line-height: 1.7;
-  }}
-  .guide ol {{ padding-left: 18px; margin-top: 4px; }}
-  .btn-row {{ display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }}
-</style>
-</head>
-<body>
-  <div class="container">
-    <h1>Tài khoản &amp; Đồng bộ Google</h1>
-
-    {banner}
-    {account_card}
-
-    <div class="card">
-      <div class="card-title">Chuyển dấu trang từ Google Chrome (HTML)</div>
-      <div class="card-desc">Bạn có thể nhập toàn bộ dấu trang đã xuất từ Google Chrome (Chrome &rarr; Dấu trang &rarr; Trình quản lý dấu trang &rarr; Xuất dấu trang) vào RustChrome chỉ với 1 lần nhấn.</div>
-      <div class="btn-row">
-        <button class="btn-primary" onclick="post({{type:'import_bookmarks_html'}})">Nhập dấu trang từ Chrome (.html)</button>
-        <button class="btn-secondary" onclick="post({{type:'export_bookmarks_html'}})">Xuất dấu trang ra file (.html)</button>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-title">Cấu hình Google OAuth Client (Desktop App)</div>
-      <form id="oauthForm">
-        <div class="field-row">
-          <label>Google OAuth Client ID</label>
-          <input id="clientId" class="field-input" type="text" value="{client_id}" placeholder="xxxxxxxxxxxx-xxxxxxxxxxxxxxxx.apps.googleusercontent.com" />
-        </div>
-        <div class="field-row">
-          <label>Google OAuth Client Secret (nếu Google cấp kèm)</label>
-          <input id="clientSecret" class="field-input" type="password" value="{client_secret}" placeholder="GOCSPX-..." />
-        </div>
-        <div class="btn-row">
-          <button class="btn-primary" type="submit">Lưu cấu hình OAuth</button>
-        </div>
-      </form>
-      <div class="guide">
-        <b>Cách lấy Client ID miễn phí trong 2 phút:</b>
-        <ol>
-          <li>Vào <b>console.cloud.google.com</b> &rarr; Tạo Project mới (ví dụ: RustChrome).</li>
-          <li>Vào <b>APIs &amp; Services &rarr; Library</b> &rarr; Tìm và bật <b>Google Drive API</b>.</li>
-          <li>Vào <b>OAuth consent screen</b> &rarr; Chọn <b>External</b> &rarr; Thêm email của bạn vào mục <b>Test users</b>.</li>
-          <li>Vào <b>Credentials &rarr; Create Credentials &rarr; OAuth client ID</b> &rarr; Chọn <b>Desktop app</b> &rarr; Copy <b>Client ID</b> và <b>Client Secret</b> dán vào ô trên rồi nhấn Lưu.</li>
-        </ol>
-      </div>
-    </div>
-  </div>
-  <script>
-    function post(obj) {{
-      if (window.ipc) window.ipc.postMessage(JSON.stringify(obj));
-    }}
-    document.getElementById('oauthForm').addEventListener('submit', function(e) {{
-      e.preventDefault();
-      post({{
-        type: 'save_google_oauth',
-        client_id: document.getElementById('clientId').value.trim(),
-        client_secret: document.getElementById('clientSecret').value.trim()
-      }});
-    }});
   </script>
 </body>
 </html>"##
