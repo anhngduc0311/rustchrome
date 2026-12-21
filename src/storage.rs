@@ -164,6 +164,51 @@ impl BrowserData {
         }
     }
 
+    pub fn reorder_bookmark(&mut self, from_url: &str, to_url: &str, after: bool) {
+        let from_norm = from_url.trim_end_matches('/');
+        let to_norm = to_url.trim_end_matches('/');
+        if from_norm == to_norm {
+            return;
+        }
+        let Some(from_idx) = self
+            .bookmarks
+            .iter()
+            .position(|b| b.url.trim_end_matches('/') == from_norm)
+        else {
+            return;
+        };
+        let item = self.bookmarks.remove(from_idx);
+        let Some(to_idx) = self
+            .bookmarks
+            .iter()
+            .position(|b| b.url.trim_end_matches('/') == to_norm)
+        else {
+            self.bookmarks.push(item);
+            return;
+        };
+        let insert_idx = if after { to_idx + 1 } else { to_idx };
+        self.bookmarks.insert(insert_idx.min(self.bookmarks.len()), item);
+        self.save();
+    }
+
+    pub fn reorder_folder(&mut self, from_folder: &str, to_folder: &str, after: bool) {
+        if from_folder == to_folder {
+            return;
+        }
+        let Some(from_idx) = self.bookmark_folders.iter().position(|f| f == from_folder) else {
+            return;
+        };
+        let item = self.bookmark_folders.remove(from_idx);
+        let Some(to_idx) = self.bookmark_folders.iter().position(|f| f == to_folder) else {
+            self.bookmark_folders.push(item);
+            return;
+        };
+        let insert_idx = if after { to_idx + 1 } else { to_idx };
+        self.bookmark_folders
+            .insert(insert_idx.min(self.bookmark_folders.len()), item);
+        self.save();
+    }
+
     pub fn add_or_move_bookmark(&mut self, title: String, url: String, folder: Option<String>) {
         if url.starts_with("rustchrome://") || url.is_empty() {
             return;

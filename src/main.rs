@@ -96,6 +96,8 @@ enum IpcCommand {
     CreateFolder { name: String, move_url: Option<String> },
     DeleteFolder { name: String },
     MoveBookmarkToFolder { url: String, folder: Option<String> },
+    ReorderBookmark { from_url: String, to_url: String, after: bool },
+    ReorderFolder { from_folder: String, to_folder: String, after: bool },
 }
 
 enum UserEvent {
@@ -960,6 +962,24 @@ fn main() -> wry::Result<()> {
                     }
                     IpcCommand::MoveBookmarkToFolder { url, folder } => {
                         data.move_bookmark_to_folder(&url, folder);
+                        refresh_internal_tabs(&mut tabs, &data, &ext_state);
+                        sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
+                    }
+                    IpcCommand::ReorderBookmark {
+                        from_url,
+                        to_url,
+                        after,
+                    } => {
+                        data.reorder_bookmark(&from_url, &to_url, after);
+                        refresh_internal_tabs(&mut tabs, &data, &ext_state);
+                        sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
+                    }
+                    IpcCommand::ReorderFolder {
+                        from_folder,
+                        to_folder,
+                        after,
+                    } => {
+                        data.reorder_folder(&from_folder, &to_folder, after);
                         refresh_internal_tabs(&mut tabs, &data, &ext_state);
                         sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
                     }

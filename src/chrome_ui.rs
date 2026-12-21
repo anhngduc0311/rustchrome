@@ -505,6 +505,14 @@ pub fn chrome_ui_html() -> &'static str {
     height: 14px;
     border-radius: 2px;
     flex-shrink: 0;
+    pointer-events: none;
+  }
+  .bm-item.dragging { opacity: 0.45; }
+  .bm-item.drop-before { box-shadow: inset 2.5px 0 0 var(--accent); }
+  .bm-item.drop-after { box-shadow: inset -2.5px 0 0 var(--accent); }
+  .bm-item.drop-into-folder {
+    background: rgba(138, 180, 248, 0.24);
+    box-shadow: 0 0 0 1.5px var(--accent);
   }
   .bm-label {
     overflow: hidden;
@@ -750,6 +758,7 @@ pub fn chrome_ui_html() -> &'static str {
     let lastActiveTabId = null;
     let currentCwsExtId = null;
     let pendingFolderMoveUrl = null;
+    let dragPayload = null;
 
     // Suppress WebView2 default context menu on Chrome UI (except text inputs)
     window.addEventListener('contextmenu', (e) => {
@@ -942,16 +951,62 @@ pub fn chrome_ui_html() -> &'static str {
       };
       bookmarksBar.appendChild(inlineForm);
 
+      const clearDropClasses = () => {
+        bookmarksBar.querySelectorAll('.bm-item').forEach((el) => {
+          el.classList.remove('drop-before', 'drop-after', 'drop-into-folder', 'dragging');
+        });
+      };
+
       const folders = state.bookmark_folders || [];
       for (const folderName of folders) {
         const fb = document.createElement('button');
         fb.className = 'bm-item bm-folder';
-        fb.title = 'Thư mục: ' + folderName + '\n(Click trái để mở, chuột phải để thêm trang hiện tại)';
+        fb.draggable = true;
+        fb.title = 'Thư mục: ' + folderName + '\n(Kéo để sắp xếp, thả dấu trang vào đây, hoặc chuột phải)';
         fb.onclick = () => send({ type: 'open_folder_menu', folder: folderName });
         fb.oncontextmenu = (e) => {
           e.preventDefault();
           e.stopPropagation();
           send({ type: 'folder_context_menu', folder: folderName });
+        };
+        fb.ondragstart = (e) => {
+          dragPayload = { kind: 'folder', name: folderName };
+          fb.classList.add('dragging');
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', folderName);
+        };
+        fb.ondragover = (e) => {
+          if (!dragPayload) return;
+          e.preventDefault();
+          fb.classList.remove('drop-before', 'drop-after', 'drop-into-folder');
+          if (dragPayload.kind === 'bookmark') {
+            fb.classList.add('drop-into-folder');
+          } else if (dragPayload.kind === 'folder' && dragPayload.name !== folderName) {
+            const rect = fb.getBoundingClientRect();
+            const after = (e.clientX - rect.left) > rect.width / 2;
+            fb.classList.add(after ? 'drop-after' : 'drop-before');
+          }
+        };
+        fb.ondragleave = () => {
+          fb.classList.remove('drop-before', 'drop-after', 'drop-into-folder');
+        };
+        fb.ondrop = (e) => {
+          e.preventDefault();
+          if (!dragPayload) return;
+          const payload = dragPayload;
+          dragPayload = null;
+          const rect = fb.getBoundingClientRect();
+          const after = (e.clientX - rect.left) > rect.width / 2;
+          clearDropClasses();
+          if (payload.kind === 'bookmark') {
+            send({ type: 'move_bookmark_to_folder', url: payload.url, folder: folderName });
+          } else if (payload.kind === 'folder' && payload.name !== folderName) {
+            send({ type: 'reorder_folder', from_folder: payload.name, to_folder: folderName, after });
+          }
+        };
+        fb.ondragend = () => {
+          dragPayload = null;
+          clearDropClasses();
         };
         fb.innerHTML = ICONS.folder + '<span class="bm-label"></span>';
         fb.querySelector('.bm-label').textContent = folderName;
@@ -962,18 +1017,51 @@ pub fn chrome_ui_html() -> &'static str {
         if (bm.folder) continue; // shown inside its folder dropdown
         const b = document.createElement('button');
         b.className = 'bm-item';
-        b.title = bm.title + '\n' + bm.url + '\n(Chuột phải để thêm vào thư mục hoặc xóa)';
+        b.draggable = true;
+        b.title = bm.title + '\n' + bm.url + '\n(Kéo để di chuyển/thả vào thư mục, hoặc chuột phải)';
         b.onclick = () => send({ type: 'navigate', input: bm.url });
         b.oncontextmenu = (e) => {
           e.preventDefault();
           e.stopPropagation();
           send({ type: 'bookmark_context_menu', url: bm.url });
         };
+        b.ondragstart = (e) => {
+          dragPayload = { kind: 'bookmark', url: bm.url };
+          b.classList.add('dragging');
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', bm.url);
+        };
+        b.ondragover = (e) => {
+          if (!dragPayload || dragPayload.kind !== 'bookmark' || dragPayload.url === bm.url) return;
+          e.preventDefault();
+          const rect = b.getBoundingClientRect();
+          const after = (e.clientX - rect.left) > rect.width / 2;
+          b.classList.remove('drop-before', 'drop-after');
+          b.classList.add(after ? 'drop-after' : 'drop-before');
+        };
+        b.ondragleave = () => {
+          b.classList.remove('drop-before', 'drop-after');
+        };
+        b.ondrop = (e) => {
+          e.preventDefault();
+          if (!dragPayload || dragPayload.kind !== 'bookmark' || dragPayload.url === bm.url) return;
+          const fromUrl = dragPayload.url;
+          dragPayload = null;
+          const rect = b.getBoundingClientRect();
+          const after = (e.clientX - rect.left) > rect.width / 2;
+          clearDropClasses();
+          send({ type: 'reorder_bookmark', from_url: fromUrl, to_url: bm.url, after });
+        };
+        b.ondragend = () => {
+          dragPayload = null;
+          clearDropClasses();
+        };
 
         const fav = faviconUrl(bm.url);
         if (fav) {
           const img = document.createElement('img');
           img.className = 'bm-favicon';
+          img.draggable = false;
           img.src = fav;
           img.onerror = () => { img.style.display = 'none'; };
           b.appendChild(img);
