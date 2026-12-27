@@ -3,6 +3,7 @@
 mod chrome_ui;
 mod context_menu;
 mod extensions;
+mod folder_popup;
 mod icon;
 mod pages;
 mod storage;
@@ -54,6 +55,11 @@ const SHORTCUTS_SCRIPT: &str = r#"
       window.ipc && window.ipc.postMessage(JSON.stringify({ type: 'toggle_devtools' }));
     }
   }, true);
+  window.addEventListener('mousedown', function() {
+    if (!window.__isChromeUi && window.ipc) {
+      window.ipc.postMessage(JSON.stringify({ type: 'close_folder_popup' }));
+    }
+  }, true);
 })();
 "#;
 
@@ -89,15 +95,22 @@ enum IpcCommand {
     WindowClose,
     ImportBookmarksHtml,
     ExportBookmarksHtml,
-    OpenFolderMenu { folder: String },
-    FolderContextMenu { folder: String },
-    BookmarkContextMenu { url: String },
-    BarContextMenu,
+    OpenFolderMenu { folder: String, x: Option<f64> },
+    OpenOverflowMenu { keys: Vec<String>, x: Option<f64> },
+    CloseFolderPopup,
+    FolderOpenUrl { url: String, new_tab: bool },
+    FolderAddCurrent { folder: String },
+    AddCurrentToFolder { folder: Option<String> },
+    PromptNewFolder { move_url: Option<String> },
+    FolderContextMenu { folder: String, x: Option<f64> },
+    BookmarkContextMenu { url: String, x: Option<f64> },
+    BarContextMenu { x: Option<f64> },
     CreateFolder { name: String, move_url: Option<String> },
     DeleteFolder { name: String },
     MoveBookmarkToFolder { url: String, folder: Option<String> },
     ReorderBookmark { from_url: String, to_url: String, after: bool },
     ReorderFolder { from_folder: String, to_folder: String, after: bool },
+    ReorderBarItem { from_key: String, to_key: String, after: bool },
 }
 
 enum UserEvent {
@@ -127,6 +140,7 @@ struct UiStateDto {
     is_bookmarked: bool,
     bookmarks: Vec<Bookmark>,
     bookmark_folders: Vec<String>,
+    bar_order: Vec<String>,
     dark_mode: bool,
     cws_extension_id: Option<String>,
     extension_installing: bool,
@@ -345,6 +359,7 @@ fn sync_ui(
         is_bookmarked: data.is_bookmarked(active_url),
         bookmarks: data.bookmarks.clone(),
         bookmark_folders: data.bookmark_folders.clone(),
+        bar_order: data.bar_order.clone(),
         dark_mode: data.dark_mode,
         cws_extension_id: extract_cws_extension_id(active_url),
         extension_installing: ext_state.installing,
@@ -361,6 +376,11 @@ fn update_tab_visibility(tabs: &[Tab], active_tab_id: usize) {
     for tab in tabs {
         let _ = tab.webview.set_visible(tab.id == active_tab_id);
     }
+}
+
+fn focus_omnibox(chrome_wv: &WebView) {
+    let _ = chrome_wv.focus();
+    let _ = chrome_wv.evaluate_script("window.__focusOmnibox && window.__focusOmnibox();");
 }
 
 fn refresh_internal_tabs(tabs: &mut [Tab], data: &BrowserData, ext_state: &ExtState) {
@@ -494,6 +514,9 @@ fn main() -> wry::Result<()> {
     let chrome_webview = chrome_builder.build_as_child(&window)?;
     request_extension_list(&chrome_webview, proxy.clone());
 
+    let mut folder_popup_wv: Option<WebView> = None;
+    let mut open_folder: Option<String> = None;
+
     // Initial tab
     let mut next_tab_id: usize = 1;
     let first_tab = create_tab(
@@ -523,6 +546,13 @@ fn main() -> wry::Result<()> {
                 event: WindowEvent::Resized(_),
                 ..
             } => {
+                if open_folder.is_some() {
+                    open_folder = None;
+                    folder_popup_wv = None;
+                    let _ = chrome_webview.evaluate_script(
+                        "window.__setOpenFolder && window.__setOpenFolder(null);",
+                    );
+                }
                 let _ = chrome_webview.set_bounds(chrome_bounds(&window));
                 let c_bounds = content_bounds(&window);
                 for tab in &tabs {
@@ -556,6 +586,8 @@ fn main() -> wry::Result<()> {
                                 if url.starts_with("http://") || url.starts_with("https://") {
                                     tab.url = url.clone();
                                     data.add_history(tab.title.clone(), url);
+                                } else if tab.id == active_tab_id && tab.url == "rustchrome://newtab" {
+                                    focus_omnibox(&chrome_webview);
                                 }
                             }
                         }
@@ -631,6 +663,12 @@ fn main() -> wry::Result<()> {
                 UserEvent::Ipc(cmd) => match cmd {
                     IpcCommand::UiReady => {
                         sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
+                        if tabs
+                            .iter()
+                            .any(|t| t.id == active_tab_id && t.url == "rustchrome://newtab")
+                        {
+                            focus_omnibox(&chrome_webview);
+                        }
                     }
                     IpcCommand::NewTab { url } => {
                         let target = url
@@ -651,6 +689,9 @@ fn main() -> wry::Result<()> {
                             update_tab_visibility(&tabs, active_tab_id);
                             window.set_title("Tab mới - RustChrome");
                             sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
+                            if target == "rustchrome://newtab" {
+                                focus_omnibox(&chrome_webview);
+                            }
                         }
                     }
                     IpcCommand::SwitchTab { id } => {
@@ -691,6 +732,9 @@ fn main() -> wry::Result<()> {
                             load_in_tab(tab, &target, &data, &ext_state);
                         }
                         sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
+                        if target == "rustchrome://newtab" {
+                            focus_omnibox(&chrome_webview);
+                        }
                     }
                     IpcCommand::OpenInternal { page } => {
                         if page == "rustchrome://extensions" {
@@ -731,6 +775,21 @@ fn main() -> wry::Result<()> {
                     }
                     IpcCommand::RemoveBookmark { url } => {
                         data.remove_bookmark(&url);
+                        if let (Some(ref fname), Some(ref popup)) = (&open_folder, &folder_popup_wv) {
+                            let items: Vec<&Bookmark> = data
+                                .bookmarks
+                                .iter()
+                                .filter(|b| b.folder.as_deref() == Some(fname.as_str()))
+                                .collect();
+                            let payload = serde_json::json!({
+                                "folder": fname,
+                                "dark_mode": data.dark_mode,
+                                "items": items,
+                            });
+                            let _ = popup.evaluate_script(&format!(
+                                "window.__renderFolder && window.__renderFolder({payload});"
+                            ));
+                        }
                         refresh_internal_tabs(&mut tabs, &data, &ext_state);
                         sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
                     }
@@ -769,9 +828,7 @@ fn main() -> wry::Result<()> {
                         }
                     }
                     IpcCommand::FocusOmnibox => {
-                        let _ = chrome_webview.focus();
-                        let _ = chrome_webview
-                            .evaluate_script("window.__focusOmnibox && window.__focusOmnibox();");
+                        focus_omnibox(&chrome_webview);
                     }
                     IpcCommand::InstallExtensionFromUrl { input } => {
                         if ext_state.installing {
@@ -956,12 +1013,34 @@ fn main() -> wry::Result<()> {
                         }
                     }
                     IpcCommand::DeleteFolder { name } => {
+                        if open_folder.as_deref() == Some(name.as_str()) {
+                            open_folder = None;
+                            folder_popup_wv = None;
+                            let _ = chrome_webview.evaluate_script(
+                                "window.__setOpenFolder && window.__setOpenFolder(null);",
+                            );
+                        }
                         data.delete_folder(&name);
                         refresh_internal_tabs(&mut tabs, &data, &ext_state);
                         sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
                     }
                     IpcCommand::MoveBookmarkToFolder { url, folder } => {
                         data.move_bookmark_to_folder(&url, folder);
+                        if let (Some(ref fname), Some(ref popup)) = (&open_folder, &folder_popup_wv) {
+                            let items: Vec<&Bookmark> = data
+                                .bookmarks
+                                .iter()
+                                .filter(|b| b.folder.as_deref() == Some(fname.as_str()))
+                                .collect();
+                            let payload = serde_json::json!({
+                                "folder": fname,
+                                "dark_mode": data.dark_mode,
+                                "items": items,
+                            });
+                            let _ = popup.evaluate_script(&format!(
+                                "window.__renderFolder && window.__renderFolder({payload});"
+                            ));
+                        }
                         refresh_internal_tabs(&mut tabs, &data, &ext_state);
                         sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
                     }
@@ -983,65 +1062,381 @@ fn main() -> wry::Result<()> {
                         refresh_internal_tabs(&mut tabs, &data, &ext_state);
                         sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
                     }
-                    IpcCommand::OpenFolderMenu { ref folder }
-                    | IpcCommand::FolderContextMenu { ref folder } => {
+                    IpcCommand::ReorderBarItem {
+                        from_key,
+                        to_key,
+                        after,
+                    } => {
+                        data.reorder_bar_item(&from_key, &to_key, after);
+                        sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
+                    }
+                    IpcCommand::OpenFolderMenu { folder, x } => {
+                        if open_folder.as_deref() == Some(folder.as_str()) {
+                            open_folder = None;
+                            folder_popup_wv = None;
+                            let _ = chrome_webview.evaluate_script(
+                                "window.__setOpenFolder && window.__setOpenFolder(null);",
+                            );
+                            return;
+                        }
+
+                        // Close any previous popup first
+                        folder_popup_wv = None;
+
+                        let items: Vec<&Bookmark> = data
+                            .bookmarks
+                            .iter()
+                            .filter(|b| b.folder.as_deref() == Some(folder.as_str()))
+                            .collect();
+
+                        let scale = window.scale_factor();
+                        let win_size = window.inner_size().to_logical::<f64>(scale);
+
+                        let popup_w = 290.0_f64;
+                        let body_h = if items.is_empty() {
+                            104.0
+                        } else {
+                            ((items.len() as f64) * 42.0 + 18.0).min(296.0)
+                        };
+                        let max_h = (win_size.height - CHROME_BAR_HEIGHT as f64 - 16.0).max(180.0);
+                        let popup_h = (42.0 + body_h + 80.0).min(max_h);
+
+                        let clamped_x = x
+                            .unwrap_or_else(|| (win_size.width - popup_w - 8.0).max(6.0))
+                            .clamp(6.0, (win_size.width - popup_w - 6.0).max(6.0));
+
+                        let bounds = Rect {
+                            position: LogicalPosition::new(clamped_x, CHROME_BAR_HEIGHT as f64)
+                                .into(),
+                            size: LogicalSize::new(popup_w, popup_h).into(),
+                        };
+
+                        let html = folder_popup::folder_popup_html(&folder, &items, data.dark_mode);
+                        let popup_proxy = proxy.clone();
+                        let mut popup_builder = WebViewBuilder::new()
+                            .with_bounds(bounds)
+                            .with_html(html)
+                            .with_ipc_handler(move |req| {
+                                if let Ok(cmd) = serde_json::from_str::<IpcCommand>(req.body()) {
+                                    let _ = popup_proxy.send_event(UserEvent::Ipc(cmd));
+                                }
+                            });
                         #[cfg(target_os = "windows")]
                         {
-                            let action = if matches!(cmd, IpcCommand::OpenFolderMenu { .. }) {
-                                context_menu::show_folder_dropdown(&window, &folder, &data.bookmarks)
-                            } else {
-                                context_menu::show_folder_context_menu(&window, &folder)
-                            };
-                            if let Some(act) = action {
-                                handle_menu_action(
-                                    act,
-                                    &window,
-                                    &chrome_webview,
-                                    &mut tabs,
-                                    &mut active_tab_id,
-                                    &mut next_tab_id,
-                                    &mut data,
-                                    &mut ext_state,
-                                    proxy.clone(),
-                                );
+                            popup_builder = popup_builder.with_browser_extensions_enabled(true);
+                        }
+                        if let Ok(wv) = popup_builder.build_as_child(&window) {
+                            let _ = wv.focus();
+                            folder_popup_wv = Some(wv);
+                            open_folder = Some(folder.clone());
+                            if let Ok(fjson) = serde_json::to_string(&folder) {
+                                let _ = chrome_webview.evaluate_script(&format!(
+                                    "window.__setOpenFolder && window.__setOpenFolder({fjson});"
+                                ));
                             }
                         }
                     }
-                    IpcCommand::BookmarkContextMenu { url } => {
+                    IpcCommand::OpenOverflowMenu { keys, x } => {
+                        if open_folder.as_deref() == Some("__overflow__") {
+                            open_folder = None;
+                            folder_popup_wv = None;
+                            let _ = chrome_webview.evaluate_script(
+                                "window.__setOpenFolder && window.__setOpenFolder(null);",
+                            );
+                            return;
+                        }
+
+                        folder_popup_wv = None;
+
+                        let mut items: Vec<folder_popup::OverflowItem> = Vec::new();
+                        for key in &keys {
+                            if let Some(fname) = key.strip_prefix("f:") {
+                                if data.bookmark_folders.iter().any(|f| f == fname) {
+                                    let count = data
+                                        .bookmarks
+                                        .iter()
+                                        .filter(|b| b.folder.as_deref() == Some(fname))
+                                        .count();
+                                    items.push(folder_popup::OverflowItem::Folder {
+                                        name: fname.to_string(),
+                                        count,
+                                    });
+                                }
+                            } else if let Some(url) = key.strip_prefix("b:") {
+                                if let Some(bm) = data
+                                    .bookmarks
+                                    .iter()
+                                    .find(|b| b.folder.is_none() && b.url == url)
+                                {
+                                    items.push(folder_popup::OverflowItem::Bookmark {
+                                        title: bm.title.clone(),
+                                        url: bm.url.clone(),
+                                    });
+                                }
+                            }
+                        }
+
+                        if items.is_empty() {
+                            return;
+                        }
+
+                        let scale = window.scale_factor();
+                        let win_size = window.inner_size().to_logical::<f64>(scale);
+                        let popup_w = 300.0_f64;
+                        let max_h = (win_size.height - CHROME_BAR_HEIGHT as f64 - 16.0).max(160.0);
+                        let popup_h = ((items.len() as f64) * 36.0 + 16.0).min(380.0).min(max_h);
+
+                        let right_edge = x.unwrap_or(win_size.width - 8.0);
+                        let clamped_x = (right_edge - popup_w)
+                            .clamp(6.0, (win_size.width - popup_w - 6.0).max(6.0));
+
+                        let bounds = Rect {
+                            position: LogicalPosition::new(clamped_x, CHROME_BAR_HEIGHT as f64)
+                                .into(),
+                            size: LogicalSize::new(popup_w, popup_h).into(),
+                        };
+
+                        let html = folder_popup::overflow_popup_html(&items, data.dark_mode);
+                        let popup_proxy = proxy.clone();
+                        let mut popup_builder = WebViewBuilder::new()
+                            .with_bounds(bounds)
+                            .with_html(html)
+                            .with_ipc_handler(move |req| {
+                                if let Ok(cmd) = serde_json::from_str::<IpcCommand>(req.body()) {
+                                    let _ = popup_proxy.send_event(UserEvent::Ipc(cmd));
+                                }
+                            });
                         #[cfg(target_os = "windows")]
-                        if let Some(act) = context_menu::show_bookmark_context_menu(
-                            &window,
-                            &url,
-                            &data.bookmark_folders,
-                        ) {
-                            handle_menu_action(
-                                act,
-                                &window,
-                                &chrome_webview,
-                                &mut tabs,
-                                &mut active_tab_id,
-                                &mut next_tab_id,
-                                &mut data,
-                                &mut ext_state,
-                                proxy.clone(),
+                        {
+                            popup_builder = popup_builder.with_browser_extensions_enabled(true);
+                        }
+                        if let Ok(wv) = popup_builder.build_as_child(&window) {
+                            let _ = wv.focus();
+                            folder_popup_wv = Some(wv);
+                            open_folder = Some("__overflow__".to_string());
+                            let _ = chrome_webview.evaluate_script(
+                                "window.__setOpenFolder && window.__setOpenFolder('__overflow__');",
                             );
                         }
                     }
-                    IpcCommand::BarContextMenu => {
+                    IpcCommand::CloseFolderPopup => {
+                        if open_folder.is_none() && folder_popup_wv.is_none() {
+                            return;
+                        }
+                        open_folder = None;
+                        folder_popup_wv = None;
+                        let _ = chrome_webview.evaluate_script(
+                            "window.__setOpenFolder && window.__setOpenFolder(null);",
+                        );
+                    }
+                    IpcCommand::FolderOpenUrl { url, new_tab } => {
+                        open_folder = None;
+                        folder_popup_wv = None;
+                        let _ = chrome_webview.evaluate_script(
+                            "window.__setOpenFolder && window.__setOpenFolder(null);",
+                        );
+                        let act = if new_tab {
+                            context_menu::ContextMenuAction::OpenUrlNewTab(url)
+                        } else {
+                            context_menu::ContextMenuAction::OpenUrl(url)
+                        };
+                        handle_menu_action(
+                            act,
+                            &window,
+                            &chrome_webview,
+                            &mut tabs,
+                            &mut active_tab_id,
+                            &mut next_tab_id,
+                            &mut data,
+                            &mut ext_state,
+                            proxy.clone(),
+                        );
+                    }
+                    IpcCommand::FolderAddCurrent { folder } => {
+                        open_folder = None;
+                        folder_popup_wv = None;
+                        let _ = chrome_webview.evaluate_script(
+                            "window.__setOpenFolder && window.__setOpenFolder(null);",
+                        );
+                        handle_menu_action(
+                            context_menu::ContextMenuAction::AddCurrentToFolder(Some(folder)),
+                            &window,
+                            &chrome_webview,
+                            &mut tabs,
+                            &mut active_tab_id,
+                            &mut next_tab_id,
+                            &mut data,
+                            &mut ext_state,
+                            proxy.clone(),
+                        );
+                    }
+                    IpcCommand::AddCurrentToFolder { folder } => {
+                        open_folder = None;
+                        folder_popup_wv = None;
+                        let _ = chrome_webview.evaluate_script(
+                            "window.__setOpenFolder && window.__setOpenFolder(null);",
+                        );
+                        handle_menu_action(
+                            context_menu::ContextMenuAction::AddCurrentToFolder(folder),
+                            &window,
+                            &chrome_webview,
+                            &mut tabs,
+                            &mut active_tab_id,
+                            &mut next_tab_id,
+                            &mut data,
+                            &mut ext_state,
+                            proxy.clone(),
+                        );
+                    }
+                    IpcCommand::PromptNewFolder { move_url } => {
+                        open_folder = None;
+                        folder_popup_wv = None;
+                        let _ = chrome_webview.evaluate_script(
+                            "window.__setOpenFolder && window.__setOpenFolder(null);",
+                        );
+                        handle_menu_action(
+                            context_menu::ContextMenuAction::PromptNewFolder { move_url },
+                            &window,
+                            &chrome_webview,
+                            &mut tabs,
+                            &mut active_tab_id,
+                            &mut next_tab_id,
+                            &mut data,
+                            &mut ext_state,
+                            proxy.clone(),
+                        );
+                    }
+                    IpcCommand::FolderContextMenu { folder, x } => {
+                        folder_popup_wv = None;
+                        let scale = window.scale_factor();
+                        let win_size = window.inner_size().to_logical::<f64>(scale);
+                        let popup_w = 264.0_f64;
+                        let popup_h = 128.0_f64;
+                        let clamped_x = x
+                            .unwrap_or(12.0)
+                            .clamp(6.0, (win_size.width - popup_w - 6.0).max(6.0));
+                        let bounds = Rect {
+                            position: LogicalPosition::new(clamped_x, CHROME_BAR_HEIGHT as f64)
+                                .into(),
+                            size: LogicalSize::new(popup_w, popup_h).into(),
+                        };
+                        let html = folder_popup::context_menu_popup_html(
+                            &folder_popup::ContextMenuKind::Folder { folder },
+                            data.dark_mode,
+                        );
+                        let popup_proxy = proxy.clone();
+                        let mut popup_builder = WebViewBuilder::new()
+                            .with_bounds(bounds)
+                            .with_html(html)
+                            .with_ipc_handler(move |req| {
+                                if let Ok(cmd) = serde_json::from_str::<IpcCommand>(req.body()) {
+                                    let _ = popup_proxy.send_event(UserEvent::Ipc(cmd));
+                                }
+                            });
                         #[cfg(target_os = "windows")]
-                        if let Some(act) =
-                            context_menu::show_bar_context_menu(&window, &data.bookmark_folders)
                         {
-                            handle_menu_action(
-                                act,
-                                &window,
-                                &chrome_webview,
-                                &mut tabs,
-                                &mut active_tab_id,
-                                &mut next_tab_id,
-                                &mut data,
-                                &mut ext_state,
-                                proxy.clone(),
+                            popup_builder = popup_builder.with_browser_extensions_enabled(true);
+                        }
+                        if let Ok(wv) = popup_builder.build_as_child(&window) {
+                            let _ = wv.focus();
+                            folder_popup_wv = Some(wv);
+                            open_folder = Some("__ctx__".to_string());
+                            let _ = chrome_webview.evaluate_script(
+                                "window.__setOpenFolder && window.__setOpenFolder('__ctx__');",
+                            );
+                        }
+                    }
+                    IpcCommand::BookmarkContextMenu { url, x } => {
+                        folder_popup_wv = None;
+                        let scale = window.scale_factor();
+                        let win_size = window.inner_size().to_logical::<f64>(scale);
+                        let popup_w = 264.0_f64;
+                        let folder_h = ((data.bookmark_folders.len() as f64) * 34.0).min(165.0);
+                        let max_h = (win_size.height - CHROME_BAR_HEIGHT as f64 - 16.0).max(160.0);
+                        let popup_h = (158.0 + folder_h).min(max_h);
+                        let clamped_x = x
+                            .unwrap_or(12.0)
+                            .clamp(6.0, (win_size.width - popup_w - 6.0).max(6.0));
+                        let bounds = Rect {
+                            position: LogicalPosition::new(clamped_x, CHROME_BAR_HEIGHT as f64)
+                                .into(),
+                            size: LogicalSize::new(popup_w, popup_h).into(),
+                        };
+                        let html = folder_popup::context_menu_popup_html(
+                            &folder_popup::ContextMenuKind::Bookmark {
+                                url,
+                                folders: data.bookmark_folders.clone(),
+                            },
+                            data.dark_mode,
+                        );
+                        let popup_proxy = proxy.clone();
+                        let mut popup_builder = WebViewBuilder::new()
+                            .with_bounds(bounds)
+                            .with_html(html)
+                            .with_ipc_handler(move |req| {
+                                if let Ok(cmd) = serde_json::from_str::<IpcCommand>(req.body()) {
+                                    let _ = popup_proxy.send_event(UserEvent::Ipc(cmd));
+                                }
+                            });
+                        #[cfg(target_os = "windows")]
+                        {
+                            popup_builder = popup_builder.with_browser_extensions_enabled(true);
+                        }
+                        if let Ok(wv) = popup_builder.build_as_child(&window) {
+                            let _ = wv.focus();
+                            folder_popup_wv = Some(wv);
+                            open_folder = Some("__ctx__".to_string());
+                            let _ = chrome_webview.evaluate_script(
+                                "window.__setOpenFolder && window.__setOpenFolder('__ctx__');",
+                            );
+                        }
+                    }
+                    IpcCommand::BarContextMenu { x } => {
+                        folder_popup_wv = None;
+                        let scale = window.scale_factor();
+                        let win_size = window.inner_size().to_logical::<f64>(scale);
+                        let popup_w = 278.0_f64;
+                        let has_folders = !data.bookmark_folders.is_empty();
+                        let folder_h = if has_folders {
+                            32.0 + ((data.bookmark_folders.len() as f64) * 34.0).min(165.0)
+                        } else {
+                            0.0
+                        };
+                        let max_h = (win_size.height - CHROME_BAR_HEIGHT as f64 - 16.0).max(160.0);
+                        let popup_h = (128.0 + folder_h).min(max_h);
+                        let clamped_x = x
+                            .unwrap_or(12.0)
+                            .clamp(6.0, (win_size.width - popup_w - 6.0).max(6.0));
+                        let bounds = Rect {
+                            position: LogicalPosition::new(clamped_x, CHROME_BAR_HEIGHT as f64)
+                                .into(),
+                            size: LogicalSize::new(popup_w, popup_h).into(),
+                        };
+                        let html = folder_popup::context_menu_popup_html(
+                            &folder_popup::ContextMenuKind::Bar {
+                                folders: data.bookmark_folders.clone(),
+                            },
+                            data.dark_mode,
+                        );
+                        let popup_proxy = proxy.clone();
+                        let mut popup_builder = WebViewBuilder::new()
+                            .with_bounds(bounds)
+                            .with_html(html)
+                            .with_ipc_handler(move |req| {
+                                if let Ok(cmd) = serde_json::from_str::<IpcCommand>(req.body()) {
+                                    let _ = popup_proxy.send_event(UserEvent::Ipc(cmd));
+                                }
+                            });
+                        #[cfg(target_os = "windows")]
+                        {
+                            popup_builder = popup_builder.with_browser_extensions_enabled(true);
+                        }
+                        if let Ok(wv) = popup_builder.build_as_child(&window) {
+                            let _ = wv.focus();
+                            folder_popup_wv = Some(wv);
+                            open_folder = Some("__ctx__".to_string());
+                            let _ = chrome_webview.evaluate_script(
+                                "window.__setOpenFolder && window.__setOpenFolder('__ctx__');",
                             );
                         }
                     }

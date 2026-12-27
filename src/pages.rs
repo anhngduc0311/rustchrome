@@ -19,6 +19,50 @@ fn favicon_url(raw_url: &str) -> String {
     String::new()
 }
 
+fn theme_vars(dark_mode: bool) -> &'static str {
+    if dark_mode {
+        r##"
+    --bg: #0b0e15;
+    --bg-ambient: radial-gradient(ellipse 70% 50% at 50% -10%, rgba(56, 130, 246, 0.2), transparent 65%),
+                  radial-gradient(ellipse 45% 40% at 85% 95%, rgba(99, 102, 241, 0.12), transparent 65%);
+    --surface: rgba(20, 26, 39, 0.78);
+    --surface-solid: #141a27;
+    --surface-hover: rgba(124, 179, 255, 0.09);
+    --input-bg: rgba(10, 13, 21, 0.82);
+    --border: rgba(168, 206, 255, 0.14);
+    --border-strong: rgba(168, 206, 255, 0.26);
+    --text: #eef4ff;
+    --muted: #8f9db6;
+    --accent: #7cb3ff;
+    --accent-solid: #2563eb;
+    --accent-glow: rgba(124, 179, 255, 0.25);
+    --ok: #6ee7a8;
+    --danger: #f87171;
+    --kbd-bg: rgba(255, 255, 255, 0.07);
+"##
+    } else {
+        r##"
+    --bg: #f1f5fc;
+    --bg-ambient: radial-gradient(ellipse 70% 50% at 50% -10%, rgba(59, 130, 246, 0.14), transparent 65%),
+                  radial-gradient(ellipse 45% 40% at 85% 95%, rgba(99, 102, 241, 0.08), transparent 65%);
+    --surface: rgba(255, 255, 255, 0.86);
+    --surface-solid: #ffffff;
+    --surface-hover: rgba(26, 104, 235, 0.065);
+    --input-bg: #ffffff;
+    --border: rgba(15, 65, 160, 0.13);
+    --border-strong: rgba(15, 65, 160, 0.24);
+    --text: #141b29;
+    --muted: #5a6880;
+    --accent: #1a68eb;
+    --accent-solid: #1a68eb;
+    --accent-glow: rgba(26, 104, 235, 0.18);
+    --ok: #15803d;
+    --danger: #dc2626;
+    --kbd-bg: rgba(15, 45, 95, 0.06);
+"##
+    }
+}
+
 pub fn new_tab_html(bookmarks: &[Bookmark], dark_mode: bool) -> String {
     let shortcuts_html: String = bookmarks
         .iter()
@@ -50,31 +94,7 @@ pub fn new_tab_html(bookmarks: &[Bookmark], dark_mode: bool) -> String {
         })
         .collect();
 
-    let (bg, bg_grad, text, card_bg, card_hover, input_bg, border, muted, pill_bg) = if dark_mode {
-        (
-            "#1e1f22",
-            "radial-gradient(circle at 50% 0%, #263147 0%, #1e1f22 60%)",
-            "#e3e3e3",
-            "#2b2d31",
-            "rgba(255,255,255,0.08)",
-            "#2b2d31",
-            "#3c3f45",
-            "#9aa0a6",
-            "#2b2d31",
-        )
-    } else {
-        (
-            "#ffffff",
-            "radial-gradient(circle at 50% 0%, #edf4ff 0%, #ffffff 58%)",
-            "#1f1f1f",
-            "#edf2fa",
-            "rgba(11,87,208,0.07)",
-            "#ffffff",
-            "#dfe3eb",
-            "#5f6368",
-            "#f1f5fb",
-        )
-    };
+    let vars = theme_vars(dark_mode);
 
     format!(
         r##"<!DOCTYPE html>
@@ -84,113 +104,181 @@ pub fn new_tab_html(bookmarks: &[Bookmark], dark_mode: bool) -> String {
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Tab mới</title>
 <style>
+  :root {{{vars}}}
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   body {{
     font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
-    background: {bg};
-    background-image: {bg_grad};
-    color: {text};
+    background-color: var(--bg);
+    background-image: var(--bg-ambient);
+    background-attachment: fixed;
+    color: var(--text);
     min-height: 100vh;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: 32px 20px;
+    padding: 40px 20px 32px;
+    -webkit-font-smoothing: antialiased;
   }}
+
   .top-links {{
     position: fixed;
-    top: 16px;
+    top: 18px;
     right: 22px;
     display: flex;
     gap: 8px;
+    z-index: 10;
   }}
   .top-pill {{
-    height: 32px;
-    padding: 0 13px;
-    border-radius: 16px;
-    border: 1px solid {border};
-    background: {pill_bg};
-    color: {text};
+    height: 34px;
+    padding: 0 14px;
+    border-radius: 17px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    backdrop-filter: blur(12px);
+    color: var(--text);
     font-size: 12.5px;
+    font-weight: 500;
     cursor: pointer;
     display: flex;
     align-items: center;
-    gap: 6px;
-    transition: background 0.14s, transform 0.1s;
+    gap: 7px;
+    transition: background 0.15s, border-color 0.15s, transform 0.12s;
   }}
-  .top-pill:hover {{ background: {card_hover}; }}
+  .top-pill svg {{ color: var(--muted); transition: color 0.15s; }}
+  .top-pill:hover {{
+    background: var(--surface-hover);
+    border-color: var(--border-strong);
+    transform: translateY(-1px);
+  }}
+  .top-pill:hover svg {{ color: var(--accent); }}
 
-  .logo {{
-    font-size: 62px;
-    font-weight: 700;
-    letter-spacing: -2px;
-    margin-bottom: 30px;
+  .hero {{
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin-bottom: 26px;
     user-select: none;
   }}
-  .c1 {{ color: #4285F4; }}
-  .c2 {{ color: #EA4335; }}
-  .c3 {{ color: #FBBC05; }}
-  .c4 {{ color: #34A853; }}
+  .clock {{
+    font-size: 56px;
+    font-weight: 700;
+    letter-spacing: -2px;
+    line-height: 1.05;
+    background: linear-gradient(135deg, var(--text) 25%, var(--accent) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin-bottom: 6px;
+  }}
+  .greeting {{
+    font-size: 14px;
+    color: var(--muted);
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }}
+  .brand-badge {{
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--accent);
+  }}
 
   .search-form {{
     width: 100%;
-    max-width: 600px;
+    max-width: 620px;
     position: relative;
-    margin-bottom: 38px;
+    margin-bottom: 34px;
   }}
   .search-input {{
     width: 100%;
-    height: 50px;
-    padding: 0 22px 0 52px;
-    border-radius: 25px;
-    border: 1px solid {border};
-    background: {input_bg};
-    color: {text};
+    height: 54px;
+    padding: 0 56px 0 52px;
+    border-radius: 27px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    backdrop-filter: blur(16px);
+    color: var(--text);
     font-size: 15.5px;
     outline: none;
-    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
-    transition: box-shadow 0.16s ease, border-color 0.16s ease;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.16);
+    transition: box-shadow 0.18s ease, border-color 0.18s ease, background 0.18s ease;
   }}
+  .search-input::placeholder {{ color: var(--muted); }}
   .search-input:focus {{
-    box-shadow: 0 4px 18px rgba(11, 87, 208, 0.22);
-    border-color: #4285F4;
+    background: var(--input-bg);
+    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.22), 0 0 0 3px var(--accent-glow);
+    border-color: var(--accent);
   }}
   .search-icon {{
     position: absolute;
-    left: 19px;
+    left: 20px;
     top: 50%;
     transform: translateY(-50%);
-    color: {muted};
+    color: var(--muted);
     pointer-events: none;
   }}
+  .search-go {{
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    border: none;
+    background: var(--accent-solid);
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 3px 12px var(--accent-glow);
+    transition: filter 0.15s, transform 0.12s;
+  }}
+  .search-go:hover {{ filter: brightness(1.12); transform: translateY(-50%) scale(1.04); }}
+  .search-go:active {{ transform: translateY(-50%) scale(0.95); }}
 
   .shortcuts {{
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(100px, 112px));
-    gap: 10px;
+    grid-template-columns: repeat(auto-fit, minmax(104px, 114px));
+    gap: 12px;
     justify-content: center;
     width: 100%;
-    max-width: 620px;
+    max-width: 640px;
   }}
   .shortcut {{
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: 14px 8px;
-    border-radius: 14px;
+    padding: 15px 10px 13px;
+    border-radius: 16px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    backdrop-filter: blur(10px);
     text-decoration: none;
-    color: {text};
-    transition: background 0.15s ease, transform 0.15s ease;
+    color: var(--text);
+    transition: background 0.16s ease, border-color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
   }}
   .shortcut:hover {{
-    background: {card_hover};
-    transform: translateY(-2px);
+    background: var(--surface-hover);
+    border-color: var(--border-strong);
+    transform: translateY(-3px);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.16);
   }}
   .shortcut-icon {{
-    width: 50px;
-    height: 50px;
-    border-radius: 50%;
-    background: {card_bg};
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+    background: var(--input-bg);
+    border: 1px solid var(--border);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -201,51 +289,112 @@ pub fn new_tab_html(bookmarks: &[Bookmark], dark_mode: bool) -> String {
     width: 26px;
     height: 26px;
     object-fit: contain;
+    border-radius: 4px;
   }}
   .shortcut-icon .fallback {{
     font-size: 20px;
-    font-weight: 600;
-    color: #4285F4;
+    font-weight: 700;
+    color: var(--accent);
     align-items: center;
     justify-content: center;
   }}
   .shortcut-label {{
-    font-size: 13px;
+    font-size: 12.5px;
+    font-weight: 500;
     max-width: 96px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }}
+
   .footer-hint {{
-    margin-top: 46px;
+    margin-top: 44px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 14px;
     font-size: 12px;
-    color: {muted};
-    text-align: center;
+    color: var(--muted);
+  }}
+  .hint-item {{
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }}
+  kbd {{
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 6px;
+    border-radius: 6px;
+    background: var(--kbd-bg);
+    border: 1px solid var(--border);
+    color: var(--text);
   }}
 </style>
 </head>
 <body>
   <div class="top-links">
-    <button class="top-pill" onclick="openPage('rustchrome://extensions')">Tiện ích</button>
-    <button class="top-pill" onclick="openPage('rustchrome://bookmarks')">Dấu trang</button>
-    <button class="top-pill" onclick="openPage('rustchrome://history')">Lịch sử</button>
+    <button class="top-pill" onclick="openPage('rustchrome://extensions')">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.439 7.85c-.049.322.059.648.289.878l1.568 1.568c.47.47.706 1.087.706 1.704s-.235 1.233-.706 1.704l-1.611 1.611a.98.98 0 0 1-.837.276c-.47-.07-.802-.48-.968-.925a2.501 2.501 0 1 0-3.214 3.214c.446.166.855.497.925.968a.979.979 0 0 1-.276.837l-1.61 1.61a2.404 2.404 0 0 1-1.705.707 2.402 2.402 0 0 1-1.704-.706l-1.568-1.568a1.026 1.026 0 0 0-.877-.29c-.493.074-.84.504-1.02.968a2.5 2.5 0 1 1-3.237-3.237c.464-.18.894-.527.967-1.02a1.026 1.026 0 0 0-.289-.877l-1.568-1.568A2.402 2.402 0 0 1 1.998 12c0-.617.236-1.234.706-1.704L4.315 8.685a.98.98 0 0 1 .837-.276c.47.07.802.48.968.925a2.501 2.501 0 1 0 3.214-3.214c-.446-.166-.855-.497-.925-.968a.979.979 0 0 1 .276-.837l1.61-1.61a2.404 2.404 0 0 1 1.705-.707 2.402 2.402 0 0 1 1.704.706l1.568 1.568c.23.23.556.338.877.29.493-.074.84-.504 1.02-.968a2.5 2.5 0 1 1 3.237 3.237c-.464.18-.894.527-.967 1.02Z"/></svg>
+      <span>Tiện ích</span>
+    </button>
+    <button class="top-pill" onclick="openPage('rustchrome://bookmarks')">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+      <span>Dấu trang</span>
+    </button>
+    <button class="top-pill" onclick="openPage('rustchrome://history')">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+      <span>Lịch sử</span>
+    </button>
   </div>
 
-  <div class="logo">
-    <span class="c1">R</span><span class="c2">u</span><span class="c3">s</span><span class="c1">t</span><span class="c4">C</span><span class="c2">h</span><span class="c3">r</span><span class="c1">o</span><span class="c4">m</span><span class="c2">e</span>
+  <div class="hero">
+    <div class="clock" id="clock">--:--</div>
+    <div class="greeting">
+      <span id="greetText">Chào mừng trở lại</span>
+      <span class="brand-badge">RustChrome</span>
+    </div>
   </div>
+
   <form class="search-form" id="searchForm">
-    <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+    <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
       <circle cx="11" cy="11" r="8"></circle>
       <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
     </svg>
-    <input id="q" class="search-input" type="text" placeholder="Tìm kiếm trên Google hoặc nhập địa chỉ web" autofocus autocomplete="off" />
+    <input id="q" class="search-input" type="text" placeholder="Tìm kiếm trên Google hoặc nhập địa chỉ web..." autocomplete="off" />
+    <button class="search-go" type="submit" title="Tìm kiếm">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+    </button>
   </form>
+
   <div class="shortcuts">
     {shortcuts_html}
   </div>
-  <div class="footer-hint">Ctrl+T: Tab mới &bull; Ctrl+W: Đóng tab &bull; Ctrl+L: Thanh địa chỉ &bull; Ctrl+D: Dấu trang &bull; F12: DevTools</div>
+
+  <div class="footer-hint">
+    <span class="hint-item"><kbd>Ctrl+T</kbd> Tab mới</span>
+    <span class="hint-item"><kbd>Ctrl+W</kbd> Đóng tab</span>
+    <span class="hint-item"><kbd>Ctrl+L</kbd> Thanh địa chỉ</span>
+    <span class="hint-item"><kbd>Ctrl+D</kbd> Dấu trang</span>
+    <span class="hint-item"><kbd>F12</kbd> DevTools</span>
+  </div>
+
   <script>
+    function updateClock() {{
+      var now = new Date();
+      var hh = String(now.getHours()).padStart(2, '0');
+      var mm = String(now.getMinutes()).padStart(2, '0');
+      document.getElementById('clock').textContent = hh + ':' + mm;
+      var h = now.getHours();
+      var g = h < 12 ? 'Chào buổi sáng' : (h < 18 ? 'Chào buổi chiều' : 'Chào buổi tối');
+      var days = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+      var dateStr = days[now.getDay()] + ', ' + now.getDate() + '/' + (now.getMonth() + 1);
+      document.getElementById('greetText').textContent = g + ' • ' + dateStr;
+    }}
+    updateClock();
+    setInterval(updateClock, 15000);
+
     function openPage(page) {{
       if (window.ipc) window.ipc.postMessage(JSON.stringify({{ type: 'open_internal', page: page }}));
     }}
@@ -264,11 +413,8 @@ pub fn new_tab_html(bookmarks: &[Bookmark], dark_mode: bool) -> String {
 }
 
 pub fn history_html(history: &[HistoryEntry], dark_mode: bool) -> String {
-    let (bg, text, card_bg, border, muted, input_bg) = if dark_mode {
-        ("#1e1f22", "#e3e3e3", "#2b2d31", "#3c3f45", "#9aa0a6", "#23252a")
-    } else {
-        ("#f4f6fa", "#1f1f1f", "#ffffff", "#e0e3eb", "#5f6368", "#ffffff")
-    };
+    let vars = theme_vars(dark_mode);
+    let total = history.len();
 
     let rows: String = if history.is_empty() {
         r#"<div class="empty">Chưa có lịch sử duyệt web nào.</div>"#.to_string()
@@ -281,11 +427,12 @@ pub fn history_html(history: &[HistoryEntry], dark_mode: bool) -> String {
                 let fav = favicon_url(&h.url);
                 format!(
                     r#"<a class="item" href="{url}" data-search="{title} {url}">
-                        <img class="fav" src="{fav}" alt="" onerror="this.style.visibility='hidden'" />
+                        <div class="fav-box"><img class="fav" src="{fav}" alt="" onerror="this.style.visibility='hidden'" /></div>
                         <div class="meta">
                           <div class="item-title">{title}</div>
                           <div class="item-url">{url}</div>
                         </div>
+                        <svg class="arrow" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
                     </a>"#
                 )
             })
@@ -299,77 +446,115 @@ pub fn history_html(history: &[HistoryEntry], dark_mode: bool) -> String {
 <meta charset="UTF-8" />
 <title>Lịch sử duyệt web</title>
 <style>
+  :root {{{vars}}}
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   body {{
     font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
-    background: {bg};
-    color: {text};
-    padding: 28px;
+    background-color: var(--bg);
+    background-image: var(--bg-ambient);
+    background-attachment: fixed;
+    color: var(--text);
+    padding: 32px 24px;
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
   }}
-  .container {{ max-width: 860px; margin: 0 auto; }}
+  .container {{ max-width: 880px; margin: 0 auto; }}
   .header {{
     display: flex;
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
-    gap: 12px;
-    margin-bottom: 18px;
+    gap: 14px;
+    margin-bottom: 22px;
   }}
-  h1 {{ font-size: 22px; font-weight: 600; }}
+  .title-wrap {{ display: flex; align-items: center; gap: 10px; }}
+  h1 {{ font-size: 24px; font-weight: 700; letter-spacing: -0.4px; }}
+  .count-pill {{
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+  }}
   .controls {{ display: flex; gap: 10px; align-items: center; }}
   .filter {{
-    height: 36px;
-    width: 260px;
-    padding: 0 14px;
-    border-radius: 18px;
-    border: 1px solid {border};
-    background: {input_bg};
-    color: {text};
+    height: 38px;
+    width: 270px;
+    padding: 0 15px;
+    border-radius: 19px;
+    border: 1px solid var(--border);
+    background: var(--input-bg);
+    color: var(--text);
     font-size: 13px;
     outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s;
   }}
-  .filter:focus {{ border-color: #0b57d0; }}
+  .filter:focus {{
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-glow);
+  }}
   .btn {{
-    height: 36px;
-    background: #d93025;
-    color: #fff;
-    border: none;
-    border-radius: 18px;
+    height: 38px;
+    background: rgba(239, 68, 68, 0.14);
+    color: var(--danger);
+    border: 1px solid rgba(239, 68, 68, 0.3);
+    border-radius: 19px;
     padding: 0 16px;
     font-size: 13px;
-    font-weight: 500;
+    font-weight: 600;
     cursor: pointer;
+    transition: background 0.15s, color 0.15s;
   }}
-  .btn:hover {{ opacity: 0.92; }}
+  .btn:hover {{ background: #dc2626; color: #ffffff; border-color: #dc2626; }}
   .list {{
-    background: {card_bg};
-    border: 1px solid {border};
-    border-radius: 14px;
+    background: var(--surface);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    border-radius: 16px;
     overflow: hidden;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.14);
   }}
   .item {{
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 12px 18px;
-    border-bottom: 1px solid {border};
+    gap: 14px;
+    padding: 13px 18px;
+    border-bottom: 1px solid var(--border);
     text-decoration: none;
-    color: {text};
-    transition: background 0.12s;
+    color: var(--text);
+    transition: background 0.13s;
   }}
   .item:last-child {{ border-bottom: none; }}
-  .item:hover {{ background: rgba(66,133,244,0.08); }}
-  .fav {{ width: 16px; height: 16px; border-radius: 3px; flex-shrink: 0; }}
+  .item:hover {{ background: var(--surface-hover); }}
+  .fav-box {{
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    background: var(--input-bg);
+    border: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }}
+  .fav {{ width: 16px; height: 16px; border-radius: 3px; }}
   .meta {{ min-width: 0; flex: 1; }}
   .item-title {{ font-size: 14px; font-weight: 500; margin-bottom: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
-  .item-url {{ font-size: 12px; color: {muted}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
-  .empty {{ padding: 40px; text-align: center; color: {muted}; }}
+  .item-url {{ font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
+  .arrow {{ color: var(--muted); opacity: 0; transform: translateX(-4px); transition: opacity 0.14s, transform 0.14s; flex-shrink: 0; }}
+  .item:hover .arrow {{ opacity: 1; transform: translateX(0); color: var(--accent); }}
+  .empty {{ padding: 48px; text-align: center; color: var(--muted); font-size: 14px; }}
 </style>
 </head>
 <body>
   <div class="container">
     <div class="header">
-      <h1>Lịch sử duyệt web</h1>
+      <div class="title-wrap">
+        <h1>Lịch sử duyệt web</h1>
+        <span class="count-pill">{total} mục</span>
+      </div>
       <div class="controls">
         <input id="filter" class="filter" type="text" placeholder="Tìm trong lịch sử..." />
         <button class="btn" onclick="if(window.ipc) window.ipc.postMessage(JSON.stringify({{type:'clear_history'}}))">Xóa lịch sử</button>
@@ -391,11 +576,8 @@ pub fn history_html(history: &[HistoryEntry], dark_mode: bool) -> String {
 }
 
 pub fn bookmarks_html(bookmarks: &[Bookmark], folders: &[String], dark_mode: bool) -> String {
-    let (bg, text, card_bg, border, muted, input_bg) = if dark_mode {
-        ("#1e1f22", "#e3e3e3", "#2b2d31", "#3c3f45", "#9aa0a6", "#23252a")
-    } else {
-        ("#f4f6fa", "#1f1f1f", "#ffffff", "#e0e3eb", "#5f6368", "#ffffff")
-    };
+    let vars = theme_vars(dark_mode);
+    let total = bookmarks.len();
 
     let folder_chips: String = folders
         .iter()
@@ -404,7 +586,7 @@ pub fn bookmarks_html(bookmarks: &[Bookmark], folders: &[String], dark_mode: boo
             let fjs = serde_json::to_string(f).unwrap_or_else(|_| "\"\"".into());
             let count = bookmarks.iter().filter(|b| b.folder.as_deref() == Some(f.as_str())).count();
             format!(
-                r#"<div class="folder-chip"><span>📁 {fe} ({count})</span><button class="chip-del" onclick='delFolder({fjs})' title="Xóa thư mục">&times;</button></div>"#
+                r#"<div class="folder-chip"><span class="folder-dot"></span><span>{fe}</span><span class="chip-cnt">{count}</span><button class="chip-del" onclick='delFolder({fjs})' title="Xóa thư mục">&times;</button></div>"#
             )
         })
         .collect();
@@ -423,12 +605,12 @@ pub fn bookmarks_html(bookmarks: &[Bookmark], folders: &[String], dark_mode: boo
                 for f in folders {
                     let fe = escape_html(f);
                     let sel = if b.folder.as_deref() == Some(f.as_str()) { " selected" } else { "" };
-                    opts.push_str(&format!(r#"<option value="{fe}"{sel}>📁 {fe}</option>"#));
+                    opts.push_str(&format!(r#"<option value="{fe}"{sel}>{fe}</option>"#));
                 }
                 format!(
                     r#"<div class="row" data-search="{title} {url}">
                         <a class="item" href="{url}">
-                            <img class="fav" src="{fav}" alt="" onerror="this.style.visibility='hidden'" />
+                            <div class="fav-box"><img class="fav" src="{fav}" alt="" onerror="this.style.visibility='hidden'" /></div>
                             <div class="meta">
                               <div class="item-title">{title}</div>
                               <div class="item-url">{url}</div>
@@ -449,126 +631,207 @@ pub fn bookmarks_html(bookmarks: &[Bookmark], folders: &[String], dark_mode: boo
 <meta charset="UTF-8" />
 <title>Trình quản lý dấu trang</title>
 <style>
+  :root {{{vars}}}
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   body {{
     font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
-    background: {bg};
-    color: {text};
-    padding: 28px;
+    background-color: var(--bg);
+    background-image: var(--bg-ambient);
+    background-attachment: fixed;
+    color: var(--text);
+    padding: 32px 24px;
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
   }}
-  .container {{ max-width: 860px; margin: 0 auto; }}
+  .container {{ max-width: 900px; margin: 0 auto; }}
   .header {{
     display: flex;
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
-    gap: 12px;
+    gap: 14px;
     margin-bottom: 18px;
   }}
-  h1 {{ font-size: 22px; font-weight: 600; }}
+  .title-wrap {{ display: flex; align-items: center; gap: 10px; }}
+  h1 {{ font-size: 24px; font-weight: 700; letter-spacing: -0.4px; }}
+  .count-pill {{
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+  }}
   .filter {{
     height: 36px;
-    width: 260px;
+    width: 240px;
     padding: 0 14px;
     border-radius: 18px;
-    border: 1px solid {border};
-    background: {input_bg};
-    color: {text};
+    border: 1px solid var(--border);
+    background: var(--input-bg);
+    color: var(--text);
     font-size: 13px;
     outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s;
   }}
-  .filter:focus {{ border-color: #0b57d0; }}
-  .list {{
-    background: {card_bg};
-    border: 1px solid {border};
-    border-radius: 14px;
-    overflow: hidden;
+  .filter:focus {{
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-glow);
   }}
-  .row {{
-    display: flex;
-    align-items: center;
-    border-bottom: 1px solid {border};
-  }}
-  .row:last-child {{ border-bottom: none; }}
-  .item {{
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 12px 18px;
-    text-decoration: none;
-    color: {text};
-  }}
-  .item:hover {{ background: rgba(66,133,244,0.08); }}
-  .fav {{ width: 16px; height: 16px; border-radius: 3px; flex-shrink: 0; }}
-  .meta {{ min-width: 0; flex: 1; }}
-  .item-title {{ font-size: 14px; font-weight: 500; margin-bottom: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
-  .item-url {{ font-size: 12px; color: {muted}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
-  .del-btn {{
-    background: transparent;
-    border: 1px solid {border};
-    border-radius: 14px;
-    color: #d93025;
-    font-size: 12px;
-    padding: 5px 12px;
-    margin-right: 14px;
+  .btn-ghost {{
+    height: 36px;
+    padding: 0 14px;
+    border-radius: 18px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 500;
     cursor: pointer;
+    transition: background 0.14s, border-color 0.14s;
   }}
-  .del-btn:hover {{ background: rgba(217,48,37,0.1); }}
+  .btn-ghost:hover {{ background: var(--surface-hover); border-color: var(--border-strong); }}
+  .btn-accent {{
+    height: 34px;
+    padding: 0 14px;
+    border-radius: 17px;
+    border: none;
+    background: var(--accent-solid);
+    color: #ffffff;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: filter 0.14s;
+  }}
+  .btn-accent:hover {{ filter: brightness(1.1); }}
   .folder-bar {{
     display: flex;
     align-items: center;
     gap: 8px;
     flex-wrap: wrap;
-    margin-bottom: 14px;
+    margin-bottom: 16px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: var(--surface);
+    border: 1px solid var(--border);
   }}
   .folder-chip {{
-    display: flex;
+    display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 5px 12px;
+    padding: 5px 11px;
     border-radius: 16px;
-    background: {card_bg};
-    border: 1px solid {border};
+    background: var(--input-bg);
+    border: 1px solid var(--border);
     font-size: 12.5px;
+    font-weight: 500;
+  }}
+  .folder-dot {{
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #fbbf24;
+  }}
+  .chip-cnt {{
+    font-size: 11px;
+    color: var(--muted);
   }}
   .chip-del {{
     border: none;
     background: transparent;
-    color: {muted};
+    color: var(--muted);
     cursor: pointer;
-    font-size: 14px;
+    font-size: 15px;
+    line-height: 1;
+    padding-left: 2px;
   }}
-  .chip-del:hover {{ color: #d93025; }}
+  .chip-del:hover {{ color: var(--danger); }}
+  .list {{
+    background: var(--surface);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.14);
+  }}
+  .row {{
+    display: flex;
+    align-items: center;
+    border-bottom: 1px solid var(--border);
+    transition: background 0.13s;
+  }}
+  .row:last-child {{ border-bottom: none; }}
+  .row:hover {{ background: var(--surface-hover); }}
+  .item {{
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 13px 18px;
+    text-decoration: none;
+    color: var(--text);
+  }}
+  .fav-box {{
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    background: var(--input-bg);
+    border: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }}
+  .fav {{ width: 16px; height: 16px; border-radius: 3px; }}
+  .meta {{ min-width: 0; flex: 1; }}
+  .item-title {{ font-size: 14px; font-weight: 500; margin-bottom: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
+  .item-url {{ font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
   .folder-sel {{
-    height: 30px;
-    padding: 0 8px;
+    height: 32px;
+    padding: 0 10px;
     border-radius: 10px;
-    border: 1px solid {border};
-    background: {input_bg};
-    color: {text};
+    border: 1px solid var(--border);
+    background: var(--input-bg);
+    color: var(--text);
     font-size: 12px;
     margin-right: 8px;
     outline: none;
   }}
-  .empty {{ padding: 40px; text-align: center; color: {muted}; }}
+  .del-btn {{
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    color: var(--danger);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 6px 13px;
+    margin-right: 16px;
+    cursor: pointer;
+    transition: background 0.13s, border-color 0.13s;
+  }}
+  .del-btn:hover {{ background: rgba(239, 68, 68, 0.14); border-color: rgba(239, 68, 68, 0.35); }}
+  .empty {{ padding: 48px; text-align: center; color: var(--muted); font-size: 14px; }}
 </style>
 </head>
 <body>
   <div class="container">
     <div class="header">
-      <h1>Trình quản lý dấu trang</h1>
+      <div class="title-wrap">
+        <h1>Trình quản lý dấu trang</h1>
+        <span class="count-pill">{total} trang</span>
+      </div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
         <input id="filter" class="filter" type="text" placeholder="Tìm dấu trang..." />
-        <button class="del-btn" style="color:inherit;margin-right:0;" onclick="if(window.ipc) window.ipc.postMessage(JSON.stringify({{type:'import_bookmarks_html'}}))">Nhập HTML Chrome</button>
-        <button class="del-btn" style="color:inherit;margin-right:0;" onclick="if(window.ipc) window.ipc.postMessage(JSON.stringify({{type:'export_bookmarks_html'}}))">Xuất HTML</button>
+        <button class="btn-ghost" onclick="if(window.ipc) window.ipc.postMessage(JSON.stringify({{type:'import_bookmarks_html'}}))">Nhập HTML Chrome</button>
+        <button class="btn-ghost" onclick="if(window.ipc) window.ipc.postMessage(JSON.stringify({{type:'export_bookmarks_html'}}))">Xuất HTML</button>
       </div>
     </div>
     <div class="folder-bar">
-      <form id="newFolderForm" style="display:flex;gap:6px;">
-        <input id="newFolderName" class="filter" style="width:200px;height:32px;" type="text" placeholder="Tên thư mục mới..." />
-        <button class="del-btn" style="color:#4285F4;border-color:#4285F4;margin-right:0;" type="submit">+ Tạo thư mục</button>
+      <form id="newFolderForm" style="display:flex;gap:6px;align-items:center;">
+        <input id="newFolderName" class="filter" style="width:190px;height:34px;" type="text" placeholder="Tên thư mục mới..." />
+        <button class="btn-accent" type="submit">+ Tạo thư mục</button>
       </form>
       {folder_chips}
     </div>
@@ -603,15 +866,8 @@ pub fn extensions_html(
     is_error: bool,
     dark_mode: bool,
 ) -> String {
-    let (bg, text, card_bg, border, muted, input_bg, ok_text, err_text) = if dark_mode {
-        (
-            "#1e1f22", "#e3e3e3", "#2b2d31", "#3c3f45", "#9aa0a6", "#23252a", "#81c995", "#f28b82",
-        )
-    } else {
-        (
-            "#f4f6fa", "#1f1f1f", "#ffffff", "#e0e3eb", "#5f6368", "#ffffff", "#146c2e", "#c5221f",
-        )
-    };
+    let vars = theme_vars(dark_mode);
+    let total = extensions.len();
 
     let banner = match status_msg {
         Some(msg) if !msg.is_empty() => {
@@ -632,6 +888,7 @@ pub fn extensions_html(
                 let id = escape_html(&ext.id);
                 let id_js = serde_json::to_string(&ext.id).unwrap_or_else(|_| "\"\"".into());
                 let checked = if ext.enabled { "checked" } else { "" };
+                let state_cls = if ext.enabled { "state-pill on" } else { "state-pill" };
                 let state_text = if ext.enabled { "Đang bật" } else { "Đã tắt" };
                 format!(
                     r#"<div class="card">
@@ -647,7 +904,7 @@ pub fn extensions_html(
                         <div class="card-actions">
                             <button class="btn-outline" onclick='removeExt({id_js})'>Xóa</button>
                             <label class="switch-wrap">
-                                <span class="state-lbl">{state_text}</span>
+                                <span class="{state_cls}">{state_text}</span>
                                 <input class="toggle" type="checkbox" {checked} onchange='toggleExt({id_js}, this.checked)' />
                             </label>
                         </div>
@@ -664,107 +921,142 @@ pub fn extensions_html(
 <meta charset="UTF-8" />
 <title>Tiện ích mở rộng</title>
 <style>
+  :root {{{vars}}}
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   body {{
     font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
-    background: {bg};
-    color: {text};
-    padding: 28px;
+    background-color: var(--bg);
+    background-image: var(--bg-ambient);
+    background-attachment: fixed;
+    color: var(--text);
+    padding: 32px 24px;
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
   }}
-  .container {{ max-width: 940px; margin: 0 auto; }}
+  .container {{ max-width: 960px; margin: 0 auto; }}
   .header {{
     display: flex;
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
-    gap: 12px;
-    margin-bottom: 18px;
+    gap: 14px;
+    margin-bottom: 22px;
   }}
-  h1 {{ font-size: 22px; font-weight: 600; }}
+  .title-wrap {{ display: flex; align-items: center; gap: 10px; }}
+  h1 {{ font-size: 24px; font-weight: 700; letter-spacing: -0.4px; }}
+  .count-pill {{
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+  }}
   .install-box {{
-    background: {card_bg};
-    border: 1px solid {border};
-    border-radius: 14px;
-    padding: 18px 20px;
-    margin-bottom: 18px;
+    background: var(--surface);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--border-strong);
+    border-radius: 16px;
+    padding: 20px 22px;
+    margin-bottom: 20px;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.14);
   }}
-  .install-title {{ font-size: 14px; font-weight: 600; margin-bottom: 10px; }}
+  .install-title {{ font-size: 14.5px; font-weight: 600; margin-bottom: 12px; }}
   .install-row {{ display: flex; gap: 10px; flex-wrap: wrap; }}
   .install-input {{
     flex: 1;
     min-width: 260px;
-    height: 40px;
+    height: 42px;
     padding: 0 16px;
-    border-radius: 20px;
-    border: 1px solid {border};
-    background: {input_bg};
-    color: {text};
+    border-radius: 21px;
+    border: 1px solid var(--border);
+    background: var(--input-bg);
+    color: var(--text);
     font-size: 13.5px;
     outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s;
   }}
-  .install-input:focus {{ border-color: #0b57d0; }}
+  .install-input:focus {{
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-glow);
+  }}
   .btn-primary {{
-    height: 40px;
-    padding: 0 18px;
+    height: 42px;
+    padding: 0 22px;
     border: none;
-    border-radius: 20px;
-    background: #0b57d0;
+    border-radius: 21px;
+    background: var(--accent-solid);
     color: #fff;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 4px 14px var(--accent-glow);
+    transition: filter 0.14s, transform 0.1s;
+  }}
+  .btn-primary:hover {{ filter: brightness(1.1); }}
+  .btn-primary:active {{ transform: scale(0.97); }}
+  .btn-secondary {{
+    height: 38px;
+    padding: 0 16px;
+    border: 1px solid var(--border);
+    border-radius: 19px;
+    background: var(--surface);
+    color: var(--text);
     font-size: 13px;
     font-weight: 500;
     cursor: pointer;
+    transition: background 0.14s, border-color 0.14s;
   }}
-  .btn-primary:hover {{ opacity: 0.92; }}
-  .btn-secondary {{
-    height: 36px;
-    padding: 0 16px;
-    border: 1px solid {border};
-    border-radius: 18px;
-    background: {card_bg};
-    color: {text};
-    font-size: 13px;
-    cursor: pointer;
-  }}
-  .btn-secondary:hover {{ background: rgba(11,87,208,0.08); }}
-  .hint {{ margin-top: 10px; font-size: 12px; color: {muted}; line-height: 1.5; }}
+  .btn-secondary:hover {{ background: var(--surface-hover); border-color: var(--border-strong); }}
+  .hint {{ margin-top: 12px; font-size: 12.5px; color: var(--muted); line-height: 1.55; }}
   .banner {{
-    padding: 12px 16px;
-    border-radius: 12px;
-    margin-bottom: 16px;
+    padding: 13px 16px;
+    border-radius: 14px;
+    margin-bottom: 18px;
     font-size: 13.5px;
+    font-weight: 500;
   }}
   .banner.ok {{
-    background: rgba(20, 108, 46, 0.14);
-    border: 1px solid rgba(20, 108, 46, 0.35);
-    color: {ok_text};
+    background: rgba(22, 163, 74, 0.14);
+    border: 1px solid rgba(22, 163, 74, 0.35);
+    color: var(--ok);
   }}
   .banner.error {{
-    background: rgba(217, 48, 37, 0.14);
-    border: 1px solid rgba(217, 48, 37, 0.35);
-    color: {err_text};
+    background: rgba(239, 68, 68, 0.14);
+    border: 1px solid rgba(239, 68, 68, 0.35);
+    color: var(--danger);
   }}
   .grid {{
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
-    gap: 14px;
+    grid-template-columns: repeat(auto-fill, minmax(295px, 1fr));
+    gap: 16px;
   }}
   .card {{
-    background: {card_bg};
-    border: 1px solid {border};
-    border-radius: 14px;
+    background: var(--surface);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    border-radius: 16px;
     padding: 18px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    gap: 14px;
+    gap: 16px;
+    transition: border-color 0.15s, transform 0.15s, box-shadow 0.15s;
   }}
-  .card-top {{ display: flex; gap: 12px; align-items: flex-start; }}
+  .card:hover {{
+    border-color: var(--border-strong);
+    transform: translateY(-2px);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.16);
+  }}
+  .card-top {{ display: flex; gap: 13px; align-items: flex-start; }}
   .ext-icon {{
-    width: 42px;
-    height: 42px;
+    width: 44px;
+    height: 44px;
     border-radius: 12px;
-    background: rgba(11,87,208,0.12);
-    color: #4285F4;
+    background: rgba(124, 179, 255, 0.12);
+    border: 1px solid var(--border);
+    color: var(--accent);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -772,71 +1064,82 @@ pub fn extensions_html(
   }}
   .ext-meta {{ min-width: 0; flex: 1; }}
   .ext-name {{ font-size: 15px; font-weight: 600; margin-bottom: 4px; word-break: break-word; }}
-  .ext-id {{ font-size: 11.5px; color: {muted}; word-break: break-all; }}
+  .ext-id {{ font-size: 11.5px; color: var(--muted); word-break: break-all; font-family: ui-monospace, Consolas, monospace; }}
   .card-actions {{
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding-top: 12px;
-    border-top: 1px solid {border};
+    padding-top: 13px;
+    border-top: 1px solid var(--border);
   }}
   .btn-outline {{
     padding: 6px 14px;
     border-radius: 14px;
-    border: 1px solid {border};
+    border: 1px solid var(--border);
     background: transparent;
-    color: {err_text};
+    color: var(--danger);
     font-size: 12.5px;
+    font-weight: 500;
     cursor: pointer;
+    transition: background 0.13s, border-color 0.13s;
   }}
-  .btn-outline:hover {{ background: rgba(217,48,37,0.1); }}
+  .btn-outline:hover {{ background: rgba(239, 68, 68, 0.14); border-color: rgba(239, 68, 68, 0.35); }}
   .switch-wrap {{
     display: flex;
     align-items: center;
     gap: 8px;
     cursor: pointer;
-    font-size: 12.5px;
-    color: {muted};
   }}
+  .state-pill {{
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--muted);
+  }}
+  .state-pill.on {{ color: var(--ok); }}
   .toggle {{
     appearance: none;
-    width: 36px;
-    height: 20px;
-    border-radius: 10px;
-    background: {border};
+    width: 38px;
+    height: 22px;
+    border-radius: 11px;
+    background: var(--border-strong);
     position: relative;
     cursor: pointer;
-    transition: background 0.16s;
+    transition: background 0.18s;
   }}
   .toggle::after {{
     content: "";
     position: absolute;
-    top: 2px;
-    left: 2px;
+    top: 3px;
+    left: 3px;
     width: 16px;
     height: 16px;
     border-radius: 50%;
     background: #ffffff;
-    transition: transform 0.16s;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+    transition: transform 0.18s;
   }}
-  .toggle:checked {{ background: #0b57d0; }}
+  .toggle:checked {{ background: var(--accent-solid); }}
   .toggle:checked::after {{ transform: translateX(16px); }}
   .empty {{
     grid-column: 1 / -1;
-    background: {card_bg};
-    border: 1px solid {border};
-    border-radius: 14px;
-    padding: 40px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 48px;
     text-align: center;
-    color: {muted};
-    line-height: 1.7;
+    color: var(--muted);
+    line-height: 1.75;
+    font-size: 14px;
   }}
 </style>
 </head>
 <body>
   <div class="container">
     <div class="header">
-      <h1>Tiện ích mở rộng</h1>
+      <div class="title-wrap">
+        <h1>Tiện ích mở rộng</h1>
+        <span class="count-pill">{total} đã cài</span>
+      </div>
       <button class="btn-secondary" onclick="loadUnpacked()">Tải tiện ích đã giải nén (Load Unpacked)</button>
     </div>
 

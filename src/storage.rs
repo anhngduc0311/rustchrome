@@ -23,6 +23,8 @@ pub struct BrowserData {
     pub bookmarks: Vec<Bookmark>,
     #[serde(default)]
     pub bookmark_folders: Vec<String>,
+    #[serde(default)]
+    pub bar_order: Vec<String>,
     pub history: Vec<HistoryEntry>,
     pub dark_mode: bool,
 }
@@ -58,6 +60,7 @@ impl Default for BrowserData {
                 },
             ],
             bookmark_folders: Vec::new(),
+            bar_order: Vec::new(),
             history: Vec::new(),
             dark_mode: true,
         }
@@ -72,12 +75,61 @@ impl BrowserData {
     pub fn load() -> Self {
         if let Some(path) = Self::data_path() {
             if let Ok(content) = fs::read_to_string(&path) {
-                if let Ok(data) = serde_json::from_str::<Self>(&content) {
+                if let Ok(mut data) = serde_json::from_str::<Self>(&content) {
+                    data.sync_bar_order();
                     return data;
                 }
             }
         }
-        Self::default()
+        let mut data = Self::default();
+        data.sync_bar_order();
+        data
+    }
+
+    pub fn sync_bar_order(&mut self) {
+        let mut valid_keys: Vec<String> = Vec::new();
+        for f in &self.bookmark_folders {
+            valid_keys.push(format!("f:{f}"));
+        }
+        for bm in &self.bookmarks {
+            if bm.folder.is_none() {
+                valid_keys.push(format!("b:{}", bm.url));
+            }
+        }
+
+        // Keep existing valid entries in their saved order (deduplicated)
+        let mut next_order: Vec<String> = Vec::new();
+        for k in &self.bar_order {
+            if valid_keys.iter().any(|v| v == k) && !next_order.iter().any(|n| n == k) {
+                next_order.push(k.clone());
+            }
+        }
+        // Append any new items not yet tracked
+        for v in valid_keys {
+            if !next_order.iter().any(|n| n == &v) {
+                next_order.push(v);
+            }
+        }
+        self.bar_order = next_order;
+    }
+
+    pub fn reorder_bar_item(&mut self, from_key: &str, to_key: &str, after: bool) {
+        self.sync_bar_order();
+        if from_key == to_key {
+            return;
+        }
+        let Some(from_idx) = self.bar_order.iter().position(|k| k == from_key) else {
+            return;
+        };
+        let item = self.bar_order.remove(from_idx);
+        let Some(to_idx) = self.bar_order.iter().position(|k| k == to_key) else {
+            self.bar_order.push(item);
+            return;
+        };
+        let insert_idx = if after { to_idx + 1 } else { to_idx };
+        self.bar_order
+            .insert(insert_idx.min(self.bar_order.len()), item);
+        self.save();
     }
 
     pub fn save(&self) {
@@ -109,6 +161,7 @@ impl BrowserData {
             .position(|b| b.url.trim_end_matches('/') == normalized)
         {
             self.bookmarks.remove(pos);
+            self.sync_bar_order();
             self.save();
             false
         } else {
@@ -122,6 +175,7 @@ impl BrowserData {
                 url,
                 folder: None,
             });
+            self.sync_bar_order();
             self.save();
             true
         }
@@ -134,6 +188,7 @@ impl BrowserData {
         }
         if !self.bookmark_folders.iter().any(|f| f.eq_ignore_ascii_case(&clean)) {
             self.bookmark_folders.push(clean.clone());
+            self.sync_bar_order();
             self.save();
         }
         Some(clean)
@@ -146,6 +201,7 @@ impl BrowserData {
                 bm.folder = None;
             }
         }
+        self.sync_bar_order();
         self.save();
     }
 
@@ -160,6 +216,7 @@ impl BrowserData {
             .find(|b| b.url.trim_end_matches('/') == normalized)
         {
             bm.folder = folder;
+            self.sync_bar_order();
             self.save();
         }
     }
@@ -238,6 +295,7 @@ impl BrowserData {
                 folder,
             });
         }
+        self.sync_bar_order();
         self.save();
     }
 
@@ -245,6 +303,7 @@ impl BrowserData {
         let normalized = url.trim_end_matches('/');
         self.bookmarks
             .retain(|b| b.url.trim_end_matches('/') != normalized);
+        self.sync_bar_order();
         self.save();
     }
 
@@ -359,6 +418,7 @@ impl BrowserData {
             }
         }
         if added > 0 {
+            self.sync_bar_order();
             self.save();
         }
         added

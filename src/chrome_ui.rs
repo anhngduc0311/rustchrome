@@ -7,53 +7,58 @@ pub fn chrome_ui_html() -> &'static str {
 <meta charset="UTF-8" />
 <style>
   :root {
-    /* Default: Frost Dark Glass (matches icy snow-wave aesthetic) */
-    --shell-bg: #0e1015;
-    --shell-bg-2: #151821;
-    --tab-active-bg: rgba(255, 255, 255, 0.11);
-    --tab-active-border: rgba(196, 224, 255, 0.24);
-    --tab-hover-bg: rgba(255, 255, 255, 0.06);
-    --tab-divider: rgba(196, 224, 255, 0.14);
-    --text-primary: #eef4ff;
-    --text-secondary: #9aa7bd;
-    --omnibox-bg: rgba(10, 12, 17, 0.78);
-    --omnibox-hover-bg: rgba(22, 27, 38, 0.9);
-    --omnibox-focus-bg: #0b0d12;
-    --omnibox-border: rgba(190, 220, 255, 0.18);
-    --site-chip-bg: rgba(255, 255, 255, 0.08);
-    --border-color: rgba(190, 220, 255, 0.14);
-    --btn-hover: rgba(200, 225, 255, 0.12);
-    --btn-active: rgba(200, 225, 255, 0.2);
-    --accent: #8ab4f8;
-    --secure: #81c995;
-    --star-active: #8ab4f8;
-    --frost-opacity: 1;
-    --snow-fill: #dcecff;
-    --snow-glow: rgba(185, 222, 255, 0.55);
+    /* Obsidian Frost Dark Theme */
+    --shell-bg: #0c0f16;
+    --shell-bg-2: #121722;
+    --shell-bg-3: #161c2a;
+    --tab-active-bg: linear-gradient(180deg, rgba(138, 180, 248, 0.16) 0%, rgba(255, 255, 255, 0.08) 100%);
+    --tab-active-border: rgba(168, 206, 255, 0.28);
+    --tab-hover-bg: rgba(255, 255, 255, 0.065);
+    --tab-divider: rgba(180, 205, 240, 0.14);
+    --text-primary: #f1f5ff;
+    --text-secondary: #8f9db6;
+    --omnibox-bg: rgba(7, 9, 14, 0.72);
+    --omnibox-hover-bg: rgba(17, 22, 34, 0.92);
+    --omnibox-focus-bg: #080b11;
+    --omnibox-border: rgba(168, 206, 255, 0.16);
+    --site-chip-bg: rgba(255, 255, 255, 0.075);
+    --border-color: rgba(168, 206, 255, 0.12);
+    --btn-hover: rgba(186, 214, 255, 0.11);
+    --btn-active: rgba(186, 214, 255, 0.2);
+    --accent: #7cb3ff;
+    --accent-glow: rgba(124, 179, 255, 0.3);
+    --secure: #6ee7a8;
+    --star-active: #fbbf24;
+    --frost-opacity: 0.75;
+    --zoom-highlight-bg: rgba(124, 179, 255, 0.14);
+    --zoom-highlight-border: rgba(124, 179, 255, 0.35);
   }
   body.light {
-    --shell-bg: #eef4fc;
-    --shell-bg-2: #ffffff;
-    --tab-active-bg: #ffffff;
-    --tab-active-border: rgba(11, 87, 208, 0.18);
-    --tab-hover-bg: rgba(11, 87, 208, 0.06);
-    --tab-divider: rgba(31, 31, 31, 0.14);
-    --text-primary: #1f1f1f;
-    --text-secondary: #4c5564;
-    --omnibox-bg: #e7eef9;
-    --omnibox-hover-bg: #dce6f6;
+    /* Airy Frost Light Theme */
+    --shell-bg: #e9f0fa;
+    --shell-bg-2: #f5f8fd;
+    --shell-bg-3: #ffffff;
+    --tab-active-bg: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+    --tab-active-border: rgba(15, 86, 214, 0.18);
+    --tab-hover-bg: rgba(15, 86, 214, 0.065);
+    --tab-divider: rgba(31, 41, 55, 0.13);
+    --text-primary: #141b29;
+    --text-secondary: #536178;
+    --omnibox-bg: rgba(255, 255, 255, 0.82);
+    --omnibox-hover-bg: #ffffff;
     --omnibox-focus-bg: #ffffff;
-    --omnibox-border: rgba(11, 87, 208, 0.18);
-    --site-chip-bg: #ffffff;
-    --border-color: #d7e2f2;
-    --btn-hover: rgba(11, 87, 208, 0.09);
-    --btn-active: rgba(11, 87, 208, 0.16);
-    --accent: #0b57d0;
-    --secure: #146c2e;
-    --star-active: #0b57d0;
-    --frost-opacity: 0.45;
-    --snow-fill: #b9d7fb;
-    --snow-glow: rgba(66, 133, 244, 0.3);
+    --omnibox-border: rgba(15, 86, 214, 0.16);
+    --site-chip-bg: #eef4fc;
+    --border-color: rgba(15, 86, 214, 0.13);
+    --btn-hover: rgba(15, 86, 214, 0.08);
+    --btn-active: rgba(15, 86, 214, 0.16);
+    --accent: #1a68eb;
+    --accent-glow: rgba(26, 104, 235, 0.22);
+    --secure: #15803d;
+    --star-active: #eab308;
+    --frost-opacity: 0.32;
+    --zoom-highlight-bg: rgba(26, 104, 235, 0.1);
+    --zoom-highlight-border: rgba(26, 104, 235, 0.3);
   }
   * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
   html, body {
@@ -70,44 +75,54 @@ pub fn chrome_ui_html() -> &'static str {
     position: relative;
     width: 100%;
     height: 122px;
-    background: linear-gradient(180deg, var(--shell-bg) 0%, var(--shell-bg-2) 100%);
+    background:
+      radial-gradient(ellipse 60% 90% at 50% -20%, rgba(124, 179, 255, 0.09), transparent 70%),
+      linear-gradient(180deg, var(--shell-bg) 0%, var(--shell-bg-2) 52%, var(--shell-bg-3) 100%);
     border-bottom: 1px solid var(--border-color);
     overflow: hidden;
   }
 
-  /* Snowy icy wave cap along the very top edge */
-  .snow-cap {
+  /* Subtle loading progress bar along bottom edge of shell */
+  .loading-bar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 20;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+  }
+  .loading-bar.active { opacity: 1; }
+  .loading-bar::after {
+    content: "";
     position: absolute;
     top: 0;
-    left: 0;
-    width: 100%;
-    height: 10px;
-    pointer-events: none;
-    z-index: 10;
-    filter: drop-shadow(0 1px 6px var(--snow-glow));
+    left: -35%;
+    width: 35%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, var(--accent), #a8d0ff, transparent);
+    animation: loadSlide 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+  @keyframes loadSlide {
+    0% { left: -35%; }
+    100% { left: 105%; }
   }
 
-  /* Frosted ice-crystal & snow-speckle corner overlays */
+  /* Frosted ice-crystal corner accents */
   .frost-corner {
     position: absolute;
     top: 0;
     bottom: 0;
-    width: 240px;
+    width: 220px;
     pointer-events: none;
     z-index: 1;
     opacity: var(--frost-opacity);
   }
   .frost-left { left: 0; }
   .frost-right { right: 0; transform: scaleX(-1); }
-
-  /* Subtle top inner glass rim */
-  .glass-rim {
-    position: absolute;
-    inset: 4px 0 0 0;
-    border-top: 1px solid rgba(210, 232, 255, 0.22);
-    pointer-events: none;
-    z-index: 2;
-  }
 
   .layer {
     position: relative;
@@ -117,21 +132,29 @@ pub fn chrome_ui_html() -> &'static str {
   /* Tab strip + Window controls: 44px */
   .tab-strip-row {
     height: 44px;
-    padding-top: 8px;
+    padding-top: 4px;
     display: flex;
-    align-items: flex-end;
+    align-items: center;
   }
 
   .brand-logo {
     width: 34px;
     height: 34px;
     margin-left: 8px;
-    margin-bottom: 1px;
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
     cursor: grab;
+    border-radius: 10px;
+    transition: background 0.14s ease, transform 0.14s ease;
+  }
+  .brand-logo:hover {
+    background: var(--btn-hover);
+  }
+  .brand-logo:active {
+    cursor: grabbing;
+    transform: scale(0.94);
   }
 
   .tab-strip {
@@ -139,9 +162,9 @@ pub fn chrome_ui_html() -> &'static str {
     min-width: 0;
     height: 36px;
     display: flex;
-    align-items: flex-end;
+    align-items: center;
     padding: 0 4px;
-    gap: 4px;
+    gap: 3px;
     overflow-x: auto;
     scrollbar-width: none;
   }
@@ -150,13 +173,12 @@ pub fn chrome_ui_html() -> &'static str {
   .tab {
     height: 32px;
     min-width: 112px;
-    max-width: 230px;
-    flex: 0 1 200px;
+    max-width: 236px;
+    flex: 0 1 206px;
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 0 8px 0 11px;
-    margin-bottom: 2px;
+    padding: 0 7px 0 10px;
     border-radius: 10px;
     border: 1px solid transparent;
     background: transparent;
@@ -164,7 +186,23 @@ pub fn chrome_ui_html() -> &'static str {
     font-size: 12.5px;
     cursor: pointer;
     position: relative;
-    transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  /* Subtle vertical divider between inactive tabs */
+  .tab:not(.active):not(:hover)::after {
+    content: "";
+    position: absolute;
+    right: -2px;
+    top: 8px;
+    bottom: 8px;
+    width: 1px;
+    background: var(--tab-divider);
+    pointer-events: none;
+  }
+  .tab:has(+ .tab.active)::after,
+  .tab:has(+ .tab:hover)::after,
+  .tab:has(+ .new-tab-btn)::after {
+    display: none;
   }
   .tab:hover:not(.active) {
     background: var(--tab-hover-bg);
@@ -175,7 +213,21 @@ pub fn chrome_ui_html() -> &'static str {
     border-color: var(--tab-active-border);
     color: var(--text-primary);
     font-weight: 500;
-    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(220, 238, 255, 0.22);
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  }
+  body.light .tab.active {
+    box-shadow: 0 2px 8px rgba(15, 45, 95, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  }
+  .tab.active::before {
+    content: "";
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: -1px;
+    height: 2px;
+    border-radius: 2px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    opacity: 0.9;
   }
 
   .tab-icon {
@@ -205,13 +257,14 @@ pub fn chrome_ui_html() -> &'static str {
   .tab-title {
     flex: 1;
     overflow: hidden;
-    text-overflow: ellipsis;
     white-space: nowrap;
+    mask-image: linear-gradient(90deg, #000 84%, transparent 100%);
+    -webkit-mask-image: linear-gradient(90deg, #000 84%, transparent 100%);
   }
   .tab-close {
     width: 19px;
     height: 19px;
-    border-radius: 50%;
+    border-radius: 6px;
     border: none;
     background: transparent;
     color: var(--text-secondary);
@@ -220,22 +273,22 @@ pub fn chrome_ui_html() -> &'static str {
     justify-content: center;
     cursor: pointer;
     flex-shrink: 0;
-    opacity: 0.65;
+    opacity: 0.55;
     transition: background 0.12s, opacity 0.12s, color 0.12s;
   }
   .tab:hover .tab-close,
-  .tab.active .tab-close { opacity: 1; }
+  .tab.active .tab-close { opacity: 0.95; }
   .tab-close:hover {
-    background: var(--btn-hover);
-    color: var(--text-primary);
+    background: rgba(239, 68, 68, 0.18);
+    color: #f87171;
+    opacity: 1;
   }
 
   .new-tab-btn {
     width: 28px;
     height: 28px;
-    margin-bottom: 4px;
-    margin-left: 2px;
-    border-radius: 50%;
+    margin-left: 3px;
+    border-radius: 8px;
     border: none;
     background: transparent;
     color: var(--text-secondary);
@@ -244,9 +297,10 @@ pub fn chrome_ui_html() -> &'static str {
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    transition: background 0.14s, color 0.14s;
+    transition: background 0.14s, color 0.14s, transform 0.1s;
   }
   .new-tab-btn:hover { background: var(--btn-hover); color: var(--text-primary); }
+  .new-tab-btn:active { transform: scale(0.92); }
 
   /* Draggable spacer fills empty tab bar space */
   .drag-spacer {
@@ -261,7 +315,7 @@ pub fn chrome_ui_html() -> &'static str {
     display: flex;
     align-items: center;
     height: 36px;
-    padding-right: 4px;
+    padding-right: 6px;
     gap: 2px;
     flex-shrink: 0;
   }
@@ -298,7 +352,7 @@ pub fn chrome_ui_html() -> &'static str {
   .nav-btn {
     width: 32px;
     height: 32px;
-    border-radius: 50%;
+    border-radius: 9px;
     border: none;
     background: transparent;
     color: var(--text-secondary);
@@ -307,19 +361,22 @@ pub fn chrome_ui_html() -> &'static str {
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    transition: background 0.12s ease, color 0.12s ease;
+    transition: background 0.13s ease, color 0.13s ease, transform 0.1s ease;
   }
   .nav-btn:hover {
     background: var(--btn-hover);
     color: var(--text-primary);
   }
-  .nav-btn:active { background: var(--btn-active); }
+  .nav-btn:active {
+    background: var(--btn-active);
+    transform: scale(0.92);
+  }
 
   .toolbar-divider {
     width: 1px;
     height: 18px;
     background: var(--border-color);
-    margin: 0 4px;
+    margin: 0 5px;
     flex-shrink: 0;
   }
 
@@ -331,19 +388,23 @@ pub fn chrome_ui_html() -> &'static str {
     border: 1px solid var(--omnibox-border);
     display: flex;
     align-items: center;
-    padding: 0 6px 0 5px;
+    padding: 0 5px 0 5px;
     gap: 8px;
     margin: 0 6px;
-    transition: background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.16);
+    transition: background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+  }
+  body.light .omnibox-wrap {
+    box-shadow: 0 1px 3px rgba(15, 45, 95, 0.05);
   }
   .omnibox-wrap:hover {
     background: var(--omnibox-hover-bg);
-    border-color: rgba(196, 224, 255, 0.32);
+    border-color: rgba(168, 206, 255, 0.32);
   }
   .omnibox-wrap:focus-within {
     background: var(--omnibox-focus-bg);
     border-color: var(--accent);
-    box-shadow: 0 0 0 2px rgba(138, 180, 248, 0.22);
+    box-shadow: 0 0 0 3px var(--accent-glow);
   }
   .site-chip {
     width: 24px;
@@ -355,8 +416,12 @@ pub fn chrome_ui_html() -> &'static str {
     justify-content: center;
     color: var(--text-secondary);
     flex-shrink: 0;
+    transition: color 0.15s ease, background 0.15s ease;
   }
-  .site-chip.secure { color: var(--secure); }
+  .site-chip.secure {
+    color: var(--secure);
+    background: rgba(110, 231, 168, 0.1);
+  }
 
   #omnibox {
     flex: 1;
@@ -368,7 +433,7 @@ pub fn chrome_ui_html() -> &'static str {
     user-select: text;
     min-width: 80px;
   }
-  #omnibox::placeholder { color: var(--text-secondary); opacity: 0.85; }
+  #omnibox::placeholder { color: var(--text-secondary); opacity: 0.8; }
 
   .star-btn {
     width: 26px;
@@ -382,18 +447,19 @@ pub fn chrome_ui_html() -> &'static str {
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    transition: background 0.12s, color 0.12s;
+    transition: background 0.12s, color 0.12s, transform 0.12s;
   }
   .star-btn:hover { background: var(--btn-hover); color: var(--text-primary); }
+  .star-btn:active { transform: scale(0.88); }
   .star-btn.active { color: var(--star-active); }
 
   .cws-install-btn {
     display: none;
-    height: 28px;
-    padding: 0 12px;
-    border-radius: 14px;
-    border: 1px solid rgba(129, 201, 149, 0.4);
-    background: #146c2e;
+    height: 30px;
+    padding: 0 13px;
+    border-radius: 15px;
+    border: 1px solid rgba(110, 231, 168, 0.38);
+    background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
     color: #ffffff;
     font-size: 12px;
     font-weight: 600;
@@ -401,10 +467,12 @@ pub fn chrome_ui_html() -> &'static str {
     align-items: center;
     gap: 6px;
     flex-shrink: 0;
-    transition: background 0.14s, transform 0.1s;
+    box-shadow: 0 2px 10px rgba(22, 163, 74, 0.28);
+    transition: filter 0.14s, transform 0.1s;
   }
   .cws-install-btn.visible { display: flex; }
-  .cws-install-btn:hover { background: #188038; }
+  .cws-install-btn:hover { filter: brightness(1.1); }
+  .cws-install-btn:active { transform: scale(0.96); }
   .cws-install-btn:disabled { opacity: 0.72; cursor: wait; }
 
   .zoom-group {
@@ -413,9 +481,14 @@ pub fn chrome_ui_html() -> &'static str {
     background: var(--omnibox-bg);
     border: 1px solid var(--border-color);
     border-radius: 14px;
-    height: 26px;
+    height: 28px;
     padding: 0 2px;
     margin-right: 2px;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .zoom-group.zoomed {
+    background: var(--zoom-highlight-bg);
+    border-color: var(--zoom-highlight-border);
   }
   .zoom-btn {
     width: 22px;
@@ -429,11 +502,12 @@ pub fn chrome_ui_html() -> &'static str {
     display: flex;
     align-items: center;
     justify-content: center;
+    transition: background 0.12s, color 0.12s;
   }
   .zoom-btn:hover { background: var(--btn-hover); color: var(--text-primary); }
   .zoom-pill {
     font-size: 11px;
-    font-weight: 500;
+    font-weight: 600;
     padding: 0 5px;
     height: 22px;
     border-radius: 11px;
@@ -441,7 +515,9 @@ pub fn chrome_ui_html() -> &'static str {
     background: transparent;
     color: var(--text-secondary);
     cursor: pointer;
+    transition: color 0.12s;
   }
+  .zoom-group.zoomed .zoom-pill { color: var(--accent); }
   .zoom-pill:hover { background: var(--btn-hover); color: var(--text-primary); }
 
   .ext-btn-wrap {
@@ -458,33 +534,69 @@ pub fn chrome_ui_html() -> &'static str {
     padding: 0 3px;
     border-radius: 7px;
     background: var(--accent);
-    color: #0e1015;
+    color: #0b0f17;
     font-size: 9.5px;
     font-weight: 700;
     display: none;
     align-items: center;
     justify-content: center;
     pointer-events: none;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
   }
   body.light .ext-badge { color: #ffffff; }
   .ext-badge.visible { display: flex; }
 
   /* Bookmarks bar: 31px */
-  .bookmarks-bar {
+  .bookmarks-bar-row {
     height: 31px;
     display: flex;
     align-items: center;
-    padding: 0 12px;
-    gap: 2px;
-    overflow-x: auto;
-    scrollbar-width: none;
+    padding: 0 8px 0 12px;
+    gap: 4px;
   }
-  .bookmarks-bar::-webkit-scrollbar { display: none; }
+  .bookmarks-bar {
+    flex: 1;
+    min-width: 0;
+    height: 31px;
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    overflow: hidden;
+  }
+  .bookmarks-bar.drop-bar {
+    background: rgba(124, 179, 255, 0.14);
+    box-shadow: inset 0 0 0 1.5px var(--accent);
+    border-radius: 8px;
+  }
+  .bm-overflow-btn {
+    display: none;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: background 0.14s, color 0.14s, border-color 0.14s;
+  }
+  .bm-overflow-btn.visible { display: flex; }
+  .bm-overflow-btn:hover {
+    background: var(--btn-hover);
+    color: var(--text-primary);
+  }
+  .bm-overflow-btn.open {
+    background: var(--zoom-highlight-bg);
+    border-color: var(--zoom-highlight-border);
+    color: var(--accent);
+  }
   .bm-item {
     height: 24px;
     padding: 0 9px;
-    border-radius: 12px;
-    border: none;
+    border-radius: 8px;
+    border: 1px solid transparent;
     background: transparent;
     color: var(--text-secondary);
     font-size: 12px;
@@ -492,18 +604,19 @@ pub fn chrome_ui_html() -> &'static str {
     display: flex;
     align-items: center;
     gap: 6px;
-    max-width: 168px;
+    max-width: 172px;
     flex-shrink: 0;
-    transition: background 0.12s, color 0.12s;
+    transition: background 0.12s, color 0.12s, border-color 0.12s;
   }
   .bm-item:hover {
     background: var(--btn-hover);
+    border-color: var(--border-color);
     color: var(--text-primary);
   }
   .bm-favicon {
     width: 14px;
     height: 14px;
-    border-radius: 2px;
+    border-radius: 3px;
     flex-shrink: 0;
     pointer-events: none;
   }
@@ -511,7 +624,7 @@ pub fn chrome_ui_html() -> &'static str {
   .bm-item.drop-before { box-shadow: inset 2.5px 0 0 var(--accent); }
   .bm-item.drop-after { box-shadow: inset -2.5px 0 0 var(--accent); }
   .bm-item.drop-into-folder {
-    background: rgba(138, 180, 248, 0.24);
+    background: rgba(124, 179, 255, 0.22);
     box-shadow: 0 0 0 1.5px var(--accent);
   }
   .bm-label {
@@ -523,8 +636,13 @@ pub fn chrome_ui_html() -> &'static str {
     color: var(--text-primary);
     font-weight: 500;
   }
-  .bm-folder svg {
-    color: #fbbc05;
+  .bm-folder.open {
+    background: var(--zoom-highlight-bg);
+    border-color: var(--zoom-highlight-border);
+    color: var(--text-primary);
+  }
+  .bm-folder .folder-ico {
+    color: #fbbf24;
     flex-shrink: 0;
   }
   .inline-folder-form {
@@ -534,9 +652,10 @@ pub fn chrome_ui_html() -> &'static str {
     background: var(--omnibox-bg);
     border: 1px solid var(--accent);
     border-radius: 12px;
-    padding: 0 6px;
+    padding: 0 7px;
     height: 24px;
     flex-shrink: 0;
+    box-shadow: 0 0 0 2px var(--accent-glow);
   }
   .inline-folder-form.visible { display: flex; }
   .inline-folder-input {
@@ -562,58 +681,39 @@ pub fn chrome_ui_html() -> &'static str {
 </head>
 <body>
   <div class="chrome-shell">
-    <!-- Icy snow-wave cap along top edge -->
-    <svg class="snow-cap" viewBox="0 0 1440 12" preserveAspectRatio="none">
-      <defs>
-        <linearGradient id="snowGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#f2f8ff" stop-opacity="0.98"/>
-          <stop offset="55%" stop-color="#cde4ff" stop-opacity="0.92"/>
-          <stop offset="100%" stop-color="#9dc6f7" stop-opacity="0.25"/>
-        </linearGradient>
-      </defs>
-      <path fill="url(#snowGrad)" d="M0,0 L1440,0 L1440,5.5 C1390,8.2 1345,3.2 1290,6.2 C1235,9.0 1190,3.8 1130,6.0 C1070,8.4 1020,3.5 960,5.8 C900,8.2 845,3.4 790,6.0 C730,8.6 680,3.6 620,5.8 C560,8.2 505,3.2 450,6.2 C390,8.8 340,3.5 280,5.8 C220,8.2 165,3.4 110,6.0 C55,8.4 25,4.2 0,5.5 Z"/>
-    </svg>
-
-    <!-- Frosted ice-crystal corner texture (Left) -->
+    <!-- Subtle frosted ice-crystal corner accents -->
     <svg class="frost-corner frost-left" viewBox="0 0 240 122" preserveAspectRatio="none">
       <defs>
         <radialGradient id="frostGlow" cx="0%" cy="10%" r="90%">
-          <stop offset="0%" stop-color="#d8ecff" stop-opacity="0.22"/>
-          <stop offset="45%" stop-color="#b4d6ff" stop-opacity="0.08"/>
-          <stop offset="100%" stop-color="#b4d6ff" stop-opacity="0"/>
+          <stop offset="0%" stop-color="#93c5fd" stop-opacity="0.16"/>
+          <stop offset="50%" stop-color="#93c5fd" stop-opacity="0.05"/>
+          <stop offset="100%" stop-color="#93c5fd" stop-opacity="0"/>
         </radialGradient>
       </defs>
       <rect width="240" height="122" fill="url(#frostGlow)"/>
-      <g stroke="#e6f2ff" stroke-linecap="round" opacity="0.24" fill="none">
-        <path d="M-4,14 L46,42 M6,4 L28,58 M18,0 L62,24 M0,48 L36,96 M14,68 L54,116 M32,10 L10,64 M56,2 L32,46" stroke-width="0.9"/>
-        <path d="M2,88 L72,118 M24,42 L84,78 M68,6 L112,26 M44,0 L94,16" stroke-width="0.6" opacity="0.7"/>
+      <g stroke="#dbeafe" stroke-linecap="round" opacity="0.16" fill="none">
+        <path d="M-4,14 L46,42 M6,4 L28,58 M18,0 L62,24 M0,48 L36,96 M14,68 L54,116 M32,10 L10,64 M56,2 L32,46" stroke-width="0.8"/>
+        <path d="M2,88 L72,118 M24,42 L84,78 M68,6 L112,26 M44,0 L94,16" stroke-width="0.55" opacity="0.65"/>
       </g>
-      <g fill="#f0f7ff" opacity="0.48">
-        <circle cx="14" cy="22" r="1.1"/><circle cx="28" cy="14" r="0.9"/><circle cx="44" cy="28" r="0.8"/>
-        <circle cx="10" cy="54" r="1.2"/><circle cx="22" cy="76" r="0.9"/><circle cx="38" cy="62" r="0.7"/>
-        <circle cx="16" cy="98" r="1.1"/><circle cx="52" cy="86" r="0.8"/><circle cx="74" cy="18" r="0.8"/>
-        <circle cx="92" cy="12" r="0.7"/><circle cx="64" cy="46" r="0.7"/><circle cx="32" cy="108" r="1.0"/>
-        <circle cx="8" cy="36" r="0.8"/><circle cx="48" cy="14" r="1.0"/><circle cx="118" cy="14" r="0.6"/>
+      <g fill="#eff6ff" opacity="0.32">
+        <circle cx="14" cy="22" r="1.0"/><circle cx="28" cy="14" r="0.8"/><circle cx="44" cy="28" r="0.7"/>
+        <circle cx="10" cy="54" r="1.0"/><circle cx="22" cy="76" r="0.8"/><circle cx="38" cy="62" r="0.6"/>
+        <circle cx="16" cy="98" r="0.9"/><circle cx="52" cy="86" r="0.7"/><circle cx="74" cy="18" r="0.7"/>
       </g>
     </svg>
 
-    <!-- Frosted ice-crystal corner texture (Right, mirrored) -->
     <svg class="frost-corner frost-right" viewBox="0 0 240 122" preserveAspectRatio="none">
       <rect width="240" height="122" fill="url(#frostGlow)"/>
-      <g stroke="#e6f2ff" stroke-linecap="round" opacity="0.28" fill="none">
-        <path d="M-4,14 L52,46 M6,4 L34,64 M18,0 L70,28 M0,48 L42,102 M14,68 L58,118 M32,10 L10,68 M56,2 L32,52" stroke-width="0.95"/>
-        <path d="M2,88 L78,120 M24,42 L88,80 M68,6 L118,28 M44,0 L98,18" stroke-width="0.65" opacity="0.75"/>
+      <g stroke="#dbeafe" stroke-linecap="round" opacity="0.18" fill="none">
+        <path d="M-4,14 L52,46 M6,4 L34,64 M18,0 L70,28 M0,48 L42,102 M14,68 L58,118 M32,10 L10,68 M56,2 L32,52" stroke-width="0.85"/>
+        <path d="M2,88 L78,120 M24,42 L88,80 M68,6 L118,28 M44,0 L98,18" stroke-width="0.6" opacity="0.65"/>
       </g>
-      <g fill="#f0f7ff" opacity="0.55">
-        <circle cx="14" cy="22" r="1.2"/><circle cx="28" cy="14" r="1.0"/><circle cx="44" cy="28" r="0.9"/>
-        <circle cx="10" cy="54" r="1.2"/><circle cx="22" cy="76" r="1.0"/><circle cx="38" cy="62" r="0.8"/>
-        <circle cx="16" cy="98" r="1.1"/><circle cx="52" cy="86" r="0.9"/><circle cx="74" cy="18" r="0.9"/>
-        <circle cx="92" cy="12" r="0.7"/><circle cx="64" cy="46" r="0.8"/><circle cx="32" cy="108" r="1.0"/>
-        <circle cx="8" cy="36" r="0.9"/><circle cx="48" cy="14" r="1.1"/><circle cx="118" cy="14" r="0.65"/>
+      <g fill="#eff6ff" opacity="0.36">
+        <circle cx="14" cy="22" r="1.0"/><circle cx="28" cy="14" r="0.9"/><circle cx="44" cy="28" r="0.8"/>
+        <circle cx="10" cy="54" r="1.0"/><circle cx="22" cy="76" r="0.9"/><circle cx="38" cy="62" r="0.7"/>
+        <circle cx="16" cy="98" r="0.9"/><circle cx="52" cy="86" r="0.8"/><circle cx="74" cy="18" r="0.8"/>
       </g>
     </svg>
-
-    <div class="glass-rim"></div>
 
     <!-- Top row: Logo + Tabs + Drag region + Window Controls -->
     <div class="tab-strip-row layer">
@@ -665,7 +765,7 @@ pub fn chrome_ui_html() -> &'static str {
 
       <button class="cws-install-btn" id="btnCwsInstall" title="Cài tiện ích này vào RustChrome"></button>
 
-      <div class="zoom-group" title="Thu phóng trang">
+      <div class="zoom-group" id="zoomGroup" title="Thu phóng trang">
         <button class="zoom-btn" id="btnZoomOut" title="Thu nhỏ">&minus;</button>
         <button class="zoom-pill" id="btnZoomReset" title="Đặt lại 100%">100%</button>
         <button class="zoom-btn" id="btnZoomIn" title="Phóng to">+</button>
@@ -692,7 +792,15 @@ pub fn chrome_ui_html() -> &'static str {
     </div>
 
     <!-- Bookmarks bar -->
-    <div class="bookmarks-bar layer" id="bookmarksBar"></div>
+    <div class="bookmarks-bar-row layer">
+      <div class="bookmarks-bar" id="bookmarksBar"></div>
+      <button class="bm-overflow-btn" id="bmOverflowBtn" title="Hiển thị thêm dấu trang">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="13 17 18 12 13 7"/><polyline points="6 17 11 12 6 7"/></svg>
+      </button>
+    </div>
+
+    <!-- Subtle loading bar -->
+    <div class="loading-bar" id="loadingBar"></div>
   </div>
 
   <script>
@@ -708,7 +816,7 @@ pub fn chrome_ui_html() -> &'static str {
       plus: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
       globe: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg>',
       download: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
-      folder: '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg>'
+      folder: '<svg class="folder-ico" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg>'
     };
 
     function faviconUrl(rawUrl) {
@@ -743,12 +851,60 @@ pub fn chrome_ui_html() -> &'static str {
     const omnibox = document.getElementById('omnibox');
     const secIcon = document.getElementById('secIcon');
     const btnStar = document.getElementById('btnStar');
+    const zoomGroup = document.getElementById('zoomGroup');
     const btnZoomReset = document.getElementById('btnZoomReset');
     const btnTheme = document.getElementById('btnTheme');
     const btnCwsInstall = document.getElementById('btnCwsInstall');
     const extBadge = document.getElementById('extBadge');
     const tabStrip = document.getElementById('tabStrip');
     const bookmarksBar = document.getElementById('bookmarksBar');
+    const bmOverflowBtn = document.getElementById('bmOverflowBtn');
+    const loadingBar = document.getElementById('loadingBar');
+    let overflowKeys = [];
+
+    function updateBookmarksOverflow() {
+      const items = Array.from(bookmarksBar.querySelectorAll('.bm-item'));
+      for (const el of items) el.style.display = '';
+      bmOverflowBtn.classList.remove('visible');
+      overflowKeys = [];
+
+      const inlineForm = document.getElementById('inlineFolderForm');
+      const formW = (inlineForm && inlineForm.classList.contains('visible'))
+        ? inlineForm.offsetWidth + 4
+        : 0;
+      const barWidth = bookmarksBar.clientWidth;
+      if (barWidth <= 0) return;
+
+      // Measure total needed width first
+      let total = formW;
+      for (let i = 0; i < items.length; i++) {
+        total += items[i].offsetWidth + (i > 0 ? 3 : 0);
+      }
+      if (total <= barWidth) return;
+
+      // Needs overflow button: reserve 28px so items never clip at right edge
+      const limit = Math.max(0, barWidth - 28);
+      let used = formW;
+      for (let i = 0; i < items.length; i++) {
+        const w = items[i].offsetWidth + (i > 0 ? 3 : 0);
+        if (used + w <= limit) {
+          used += w;
+        } else {
+          items[i].style.display = 'none';
+          if (items[i].dataset.barKey) {
+            overflowKeys.push(items[i].dataset.barKey);
+          }
+        }
+      }
+      bmOverflowBtn.classList.toggle('visible', overflowKeys.length > 0);
+    }
+
+    bmOverflowBtn.onclick = () => {
+      if (overflowKeys.length === 0) return;
+      const rect = bmOverflowBtn.getBoundingClientRect();
+      send({ type: 'open_overflow_menu', keys: overflowKeys, x: Math.round(rect.right) });
+    };
+    window.addEventListener('resize', updateBookmarksOverflow);
 
     attachDrag(document.getElementById('brandDrag'));
     document.getElementById('btnWinMin').onclick = () => send({ type: 'window_minimize' });
@@ -759,6 +915,25 @@ pub fn chrome_ui_html() -> &'static str {
     let currentCwsExtId = null;
     let pendingFolderMoveUrl = null;
     let dragPayload = null;
+    let currentOpenFolder = null;
+
+    window.__setOpenFolder = function(folder) {
+      currentOpenFolder = folder || null;
+      bookmarksBar.querySelectorAll('.bm-folder').forEach((el) => {
+        el.classList.toggle('open', el.dataset.folder === currentOpenFolder);
+      });
+      bmOverflowBtn.classList.toggle('open', currentOpenFolder === '__overflow__');
+    };
+
+    window.__isChromeUi = true;
+    window.addEventListener('mousedown', (e) => {
+      if (
+        currentOpenFolder &&
+        !(e.target && e.target.closest && (e.target.closest('.bm-folder') || e.target.closest('.bm-overflow-btn')))
+      ) {
+        send({ type: 'close_folder_popup' });
+      }
+    }, true);
 
     // Suppress WebView2 default context menu on Chrome UI (except text inputs)
     window.addEventListener('contextmenu', (e) => {
@@ -768,10 +943,43 @@ pub fn chrome_ui_html() -> &'static str {
       e.preventDefault();
     });
 
+    function isExternalBookmarkDrag(e) {
+      if (dragPayload || !e.dataTransfer) return false;
+      return Array.from(e.dataTransfer.types || []).includes('text/plain');
+    }
+
+    function extractExternalBookmarkUrl(e) {
+      if (!e.dataTransfer) return null;
+      const raw = e.dataTransfer.getData('text/plain') || '';
+      return raw.startsWith('rustchrome-bm:') ? raw.slice('rustchrome-bm:'.length) : null;
+    }
+
+    bookmarksBar.addEventListener('dragover', (e) => {
+      if (isExternalBookmarkDrag(e)) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        bookmarksBar.classList.add('drop-bar');
+      }
+    });
+    bookmarksBar.addEventListener('dragleave', (e) => {
+      if (e.target === bookmarksBar) {
+        bookmarksBar.classList.remove('drop-bar');
+      }
+    });
+    bookmarksBar.addEventListener('drop', (e) => {
+      bookmarksBar.classList.remove('drop-bar');
+      if (e.defaultPrevented) return;
+      const extUrl = extractExternalBookmarkUrl(e);
+      if (extUrl) {
+        e.preventDefault();
+        send({ type: 'move_bookmark_to_folder', url: extUrl, folder: null });
+      }
+    });
+
     bookmarksBar.addEventListener('contextmenu', (e) => {
       if (e.target === bookmarksBar) {
         e.preventDefault();
-        send({ type: 'bar_context_menu' });
+        send({ type: 'bar_context_menu', x: Math.round(e.clientX) });
       }
     });
 
@@ -824,7 +1032,6 @@ pub fn chrome_ui_html() -> &'static str {
     };
 
     window.__updateState = function(state) {
-      // Dark Frost Glass is default when dark_mode is true; light mode adds .light
       document.body.classList.toggle('light', !state.dark_mode);
       btnTheme.innerHTML = state.dark_mode ? ICONS.sun : ICONS.moon;
 
@@ -895,6 +1102,8 @@ pub fn chrome_ui_html() -> &'static str {
         const switched = lastActiveTabId !== active.id;
         lastActiveTabId = active.id;
 
+        loadingBar.classList.toggle('active', !!active.is_loading);
+
         if (document.activeElement !== omnibox || switched) {
           omnibox.value = active.url === 'rustchrome://newtab' ? '' : active.url;
         }
@@ -915,7 +1124,9 @@ pub fn chrome_ui_html() -> &'static str {
 
         btnStar.classList.toggle('active', !!state.is_bookmarked);
         btnStar.innerHTML = state.is_bookmarked ? ICONS.starFilled : ICONS.starOutline;
-        btnZoomReset.textContent = Math.round((active.zoom || 1.0) * 100) + '%';
+        const pct = Math.round((active.zoom || 1.0) * 100);
+        btnZoomReset.textContent = pct + '%';
+        zoomGroup.classList.toggle('zoomed', pct !== 100);
       }
 
       currentCwsExtId = state.cws_extension_id || null;
@@ -952,127 +1163,191 @@ pub fn chrome_ui_html() -> &'static str {
       bookmarksBar.appendChild(inlineForm);
 
       const clearDropClasses = () => {
+        bookmarksBar.classList.remove('drop-bar');
         bookmarksBar.querySelectorAll('.bm-item').forEach((el) => {
           el.classList.remove('drop-before', 'drop-after', 'drop-into-folder', 'dragging');
         });
       };
 
-      const folders = state.bookmark_folders || [];
-      for (const folderName of folders) {
-        const fb = document.createElement('button');
-        fb.className = 'bm-item bm-folder';
-        fb.draggable = true;
-        fb.title = 'Thư mục: ' + folderName + '\n(Kéo để sắp xếp, thả dấu trang vào đây, hoặc chuột phải)';
-        fb.onclick = () => send({ type: 'open_folder_menu', folder: folderName });
-        fb.oncontextmenu = (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          send({ type: 'folder_context_menu', folder: folderName });
-        };
-        fb.ondragstart = (e) => {
-          dragPayload = { kind: 'folder', name: folderName };
-          fb.classList.add('dragging');
-          e.dataTransfer.effectAllowed = 'move';
-          e.dataTransfer.setData('text/plain', folderName);
-        };
-        fb.ondragover = (e) => {
-          if (!dragPayload) return;
-          e.preventDefault();
-          fb.classList.remove('drop-before', 'drop-after', 'drop-into-folder');
-          if (dragPayload.kind === 'bookmark') {
-            fb.classList.add('drop-into-folder');
-          } else if (dragPayload.kind === 'folder' && dragPayload.name !== folderName) {
+      const folderSet = new Set(state.bookmark_folders || []);
+      const bmByUrl = new Map();
+      for (const bm of state.bookmarks || []) {
+        if (!bm.folder) bmByUrl.set(bm.url, bm);
+      }
+
+      const barOrder = (state.bar_order && state.bar_order.length > 0)
+        ? state.bar_order
+        : [
+            ...(state.bookmark_folders || []).map(f => 'f:' + f),
+            ...(state.bookmarks || []).filter(b => !b.folder).map(b => 'b:' + b.url),
+          ];
+
+      for (const key of barOrder) {
+        if (key.startsWith('f:')) {
+          const folderName = key.slice(2);
+          if (!folderSet.has(folderName)) continue;
+          const count = (state.bookmarks || []).filter(b => b.folder === folderName).length;
+          const isOpen = currentOpenFolder === folderName;
+          const fb = document.createElement('button');
+          fb.className = 'bm-item bm-folder' + (isOpen ? ' open' : '');
+          fb.dataset.folder = folderName;
+          fb.dataset.barKey = key;
+          fb.draggable = true;
+          fb.title = 'Thư mục: ' + folderName + ' (' + count + ' trang)\n(Kéo để đổi vị trí, thả dấu trang vào giữa để thêm vào thư mục, hoặc chuột phải)';
+          fb.onclick = () => {
             const rect = fb.getBoundingClientRect();
+            send({ type: 'open_folder_menu', folder: folderName, x: Math.round(rect.left) });
+          };
+          fb.oncontextmenu = (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const rect = fb.getBoundingClientRect();
+            send({ type: 'folder_context_menu', folder: folderName, x: Math.round(rect.left) });
+          };
+          fb.ondragstart = (e) => {
+            dragPayload = { kind: 'folder', name: folderName, key };
+            fb.classList.add('dragging');
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', folderName);
+          };
+          fb.ondragover = (e) => {
+            if (!dragPayload && !isExternalBookmarkDrag(e)) return;
+            if (dragPayload && dragPayload.key === key) return;
+            e.preventDefault();
+            fb.classList.remove('drop-before', 'drop-after', 'drop-into-folder');
+            const rect = fb.getBoundingClientRect();
+            const ratio = (e.clientX - rect.left) / Math.max(rect.width, 1);
+            if (isExternalBookmarkDrag(e) || (dragPayload && dragPayload.kind === 'bookmark')) {
+              if (ratio < 0.22) {
+                fb.classList.add('drop-before');
+              } else if (ratio > 0.78) {
+                fb.classList.add('drop-after');
+              } else {
+                fb.classList.add('drop-into-folder');
+              }
+            } else if (dragPayload && dragPayload.kind === 'folder') {
+              fb.classList.add(ratio > 0.5 ? 'drop-after' : 'drop-before');
+            }
+          };
+          fb.ondragleave = () => {
+            fb.classList.remove('drop-before', 'drop-after', 'drop-into-folder');
+          };
+          fb.ondrop = (e) => {
+            const rect = fb.getBoundingClientRect();
+            const ratio = (e.clientX - rect.left) / Math.max(rect.width, 1);
+            const extUrl = extractExternalBookmarkUrl(e);
+            if (extUrl) {
+              e.preventDefault();
+              e.stopPropagation();
+              clearDropClasses();
+              if (ratio < 0.22 || ratio > 0.78) {
+                send({ type: 'move_bookmark_to_folder', url: extUrl, folder: null });
+                send({ type: 'reorder_bar_item', from_key: 'b:' + extUrl, to_key: key, after: ratio > 0.5 });
+              } else {
+                send({ type: 'move_bookmark_to_folder', url: extUrl, folder: folderName });
+              }
+              return;
+            }
+            e.preventDefault();
+            e.stopPropagation();
+            if (!dragPayload || dragPayload.key === key) return;
+            const payload = dragPayload;
+            dragPayload = null;
+            clearDropClasses();
+            if (payload.kind === 'bookmark') {
+              if (ratio < 0.22 || ratio > 0.78) {
+                send({ type: 'reorder_bar_item', from_key: payload.key, to_key: key, after: ratio > 0.5 });
+              } else {
+                send({ type: 'move_bookmark_to_folder', url: payload.url, folder: folderName });
+              }
+            } else if (payload.kind === 'folder') {
+              send({ type: 'reorder_bar_item', from_key: payload.key, to_key: key, after: ratio > 0.5 });
+            }
+          };
+          fb.ondragend = () => {
+            dragPayload = null;
+            clearDropClasses();
+          };
+          fb.innerHTML = ICONS.folder + '<span class="bm-label"></span>';
+          fb.querySelector('.bm-label').textContent = folderName;
+          bookmarksBar.appendChild(fb);
+        } else if (key.startsWith('b:')) {
+          const bm = bmByUrl.get(key.slice(2));
+          if (!bm) continue;
+          const b = document.createElement('button');
+          b.className = 'bm-item';
+          b.dataset.barKey = key;
+          b.draggable = true;
+          b.title = bm.title + '\n' + bm.url + '\n(Kéo để di chuyển/thả vào thư mục, hoặc chuột phải)';
+          b.onclick = () => send({ type: 'navigate', input: bm.url });
+          b.oncontextmenu = (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const rect = b.getBoundingClientRect();
+            send({ type: 'bookmark_context_menu', url: bm.url, x: Math.round(rect.left) });
+          };
+          b.ondragstart = (e) => {
+            dragPayload = { kind: 'bookmark', url: bm.url, key };
+            b.classList.add('dragging');
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', bm.url);
+          };
+          b.ondragover = (e) => {
+            const ext = isExternalBookmarkDrag(e);
+            if (!ext && (!dragPayload || dragPayload.key === key)) return;
+            e.preventDefault();
+            const rect = b.getBoundingClientRect();
             const after = (e.clientX - rect.left) > rect.width / 2;
-            fb.classList.add(after ? 'drop-after' : 'drop-before');
-          }
-        };
-        fb.ondragleave = () => {
-          fb.classList.remove('drop-before', 'drop-after', 'drop-into-folder');
-        };
-        fb.ondrop = (e) => {
-          e.preventDefault();
-          if (!dragPayload) return;
-          const payload = dragPayload;
-          dragPayload = null;
-          const rect = fb.getBoundingClientRect();
-          const after = (e.clientX - rect.left) > rect.width / 2;
-          clearDropClasses();
-          if (payload.kind === 'bookmark') {
-            send({ type: 'move_bookmark_to_folder', url: payload.url, folder: folderName });
-          } else if (payload.kind === 'folder' && payload.name !== folderName) {
-            send({ type: 'reorder_folder', from_folder: payload.name, to_folder: folderName, after });
-          }
-        };
-        fb.ondragend = () => {
-          dragPayload = null;
-          clearDropClasses();
-        };
-        fb.innerHTML = ICONS.folder + '<span class="bm-label"></span>';
-        fb.querySelector('.bm-label').textContent = folderName;
-        bookmarksBar.appendChild(fb);
-      }
+            b.classList.remove('drop-before', 'drop-after');
+            b.classList.add(after ? 'drop-after' : 'drop-before');
+          };
+          b.ondragleave = () => {
+            b.classList.remove('drop-before', 'drop-after');
+          };
+          b.ondrop = (e) => {
+            const rect = b.getBoundingClientRect();
+            const after = (e.clientX - rect.left) > rect.width / 2;
+            const extUrl = extractExternalBookmarkUrl(e);
+            if (extUrl) {
+              e.preventDefault();
+              e.stopPropagation();
+              clearDropClasses();
+              send({ type: 'move_bookmark_to_folder', url: extUrl, folder: null });
+              send({ type: 'reorder_bar_item', from_key: 'b:' + extUrl, to_key: key, after });
+              return;
+            }
+            e.preventDefault();
+            e.stopPropagation();
+            if (!dragPayload || dragPayload.key === key) return;
+            const fromKey = dragPayload.key;
+            dragPayload = null;
+            clearDropClasses();
+            send({ type: 'reorder_bar_item', from_key: fromKey, to_key: key, after });
+          };
+          b.ondragend = () => {
+            dragPayload = null;
+            clearDropClasses();
+          };
 
-      for (const bm of state.bookmarks) {
-        if (bm.folder) continue; // shown inside its folder dropdown
-        const b = document.createElement('button');
-        b.className = 'bm-item';
-        b.draggable = true;
-        b.title = bm.title + '\n' + bm.url + '\n(Kéo để di chuyển/thả vào thư mục, hoặc chuột phải)';
-        b.onclick = () => send({ type: 'navigate', input: bm.url });
-        b.oncontextmenu = (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          send({ type: 'bookmark_context_menu', url: bm.url });
-        };
-        b.ondragstart = (e) => {
-          dragPayload = { kind: 'bookmark', url: bm.url };
-          b.classList.add('dragging');
-          e.dataTransfer.effectAllowed = 'move';
-          e.dataTransfer.setData('text/plain', bm.url);
-        };
-        b.ondragover = (e) => {
-          if (!dragPayload || dragPayload.kind !== 'bookmark' || dragPayload.url === bm.url) return;
-          e.preventDefault();
-          const rect = b.getBoundingClientRect();
-          const after = (e.clientX - rect.left) > rect.width / 2;
-          b.classList.remove('drop-before', 'drop-after');
-          b.classList.add(after ? 'drop-after' : 'drop-before');
-        };
-        b.ondragleave = () => {
-          b.classList.remove('drop-before', 'drop-after');
-        };
-        b.ondrop = (e) => {
-          e.preventDefault();
-          if (!dragPayload || dragPayload.kind !== 'bookmark' || dragPayload.url === bm.url) return;
-          const fromUrl = dragPayload.url;
-          dragPayload = null;
-          const rect = b.getBoundingClientRect();
-          const after = (e.clientX - rect.left) > rect.width / 2;
-          clearDropClasses();
-          send({ type: 'reorder_bookmark', from_url: fromUrl, to_url: bm.url, after });
-        };
-        b.ondragend = () => {
-          dragPayload = null;
-          clearDropClasses();
-        };
+          const fav = faviconUrl(bm.url);
+          if (fav) {
+            const img = document.createElement('img');
+            img.className = 'bm-favicon';
+            img.draggable = false;
+            img.src = fav;
+            img.onerror = () => { img.style.display = 'none'; };
+            b.appendChild(img);
+          }
 
-        const fav = faviconUrl(bm.url);
-        if (fav) {
-          const img = document.createElement('img');
-          img.className = 'bm-favicon';
-          img.draggable = false;
-          img.src = fav;
-          img.onerror = () => { img.style.display = 'none'; };
-          b.appendChild(img);
+          const lbl = document.createElement('span');
+          lbl.className = 'bm-label';
+          lbl.textContent = bm.title;
+          b.appendChild(lbl);
+          bookmarksBar.appendChild(b);
         }
-
-        const lbl = document.createElement('span');
-        lbl.className = 'bm-label';
-        lbl.textContent = bm.title;
-        b.appendChild(lbl);
-        bookmarksBar.appendChild(b);
       }
+
+      requestAnimationFrame(updateBookmarksOverflow);
     };
 
     send({ type: 'ui_ready' });
