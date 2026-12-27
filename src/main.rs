@@ -195,6 +195,42 @@ fn chrome_bounds(window: &Window) -> Rect {
     }
 }
 
+fn should_allow_native_popup(raw_url: &str) -> bool {
+    let trimmed = raw_url.trim();
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("about:blank") {
+        return true;
+    }
+    let lower = trimmed.to_lowercase();
+    if let Ok(parsed) = url::Url::parse(trimmed) {
+        if let Some(host) = parsed.host_str() {
+            let h = host.to_lowercase();
+            let auth_hosts = [
+                "accounts.google.com",
+                "accounts.youtube.com",
+                "appleid.apple.com",
+                "login.microsoftonline.com",
+                "login.live.com",
+                "oauth.zaloapp.com",
+                "id.zalo.me",
+            ];
+            if auth_hosts.iter().any(|ah| h == *ah || h.ends_with(&format!(".{ah}"))) {
+                return true;
+            }
+            if (h.ends_with("facebook.com") && (lower.contains("/dialog/oauth") || lower.contains("/login")))
+                || (h.ends_with("github.com") && lower.contains("/login/oauth"))
+                || (h.ends_with("discord.com") && lower.contains("/oauth"))
+            {
+                return true;
+            }
+        }
+    }
+    lower.contains("/gsi/")
+        || lower.contains("/oauth")
+        || lower.contains("/__/auth/")
+        || lower.contains("redirect_uri=")
+        || lower.contains("client_id=")
+}
+
 fn create_tab(
     id: usize,
     initial_url: &str,
@@ -228,6 +264,9 @@ fn create_tab(
             });
         })
         .with_new_window_req_handler(move |url| {
+            if should_allow_native_popup(&url) {
+                return true;
+            }
             let _ = new_win_proxy.send_event(UserEvent::TabNewWindow { url });
             false
         });
