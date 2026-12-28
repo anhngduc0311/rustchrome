@@ -7,6 +7,7 @@ mod folder_popup;
 mod icon;
 mod pages;
 mod storage;
+mod sync;
 
 use chrome_ui::{chrome_ui_html, CHROME_BAR_HEIGHT};
 use extensions::{extract_cws_extension_id, ExtensionInfo};
@@ -60,6 +61,36 @@ const SHORTCUTS_SCRIPT: &str = r#"
       window.ipc.postMessage(JSON.stringify({ type: 'close_folder_popup' }));
     }
   }, true);
+
+  // Sync SPA URL changes (YouTube, GitHub, Facebook, ChatGPT, etc.) to the omnibox
+  if (!window.__isChromeUi) {
+    let lastHref = location.href;
+    function notifyUrl() {
+      const cur = location.href;
+      if (cur !== lastHref && (cur.startsWith('http://') || cur.startsWith('https://'))) {
+        lastHref = cur;
+        window.ipc && window.ipc.postMessage(JSON.stringify({ type: 'spa_url_changed', url: cur }));
+      }
+    }
+    const origPush = history.pushState;
+    if (origPush) {
+      history.pushState = function() {
+        const res = origPush.apply(this, arguments);
+        notifyUrl();
+        return res;
+      };
+    }
+    const origReplace = history.replaceState;
+    if (origReplace) {
+      history.replaceState = function() {
+        const res = origReplace.apply(this, arguments);
+        notifyUrl();
+        return res;
+      };
+    }
+    window.addEventListener('popstate', notifyUrl);
+    window.addEventListener('hashchange', notifyUrl);
+  }
 })();
 "#;
 
@@ -111,6 +142,15 @@ enum IpcCommand {
     ReorderBookmark { from_url: String, to_url: String, after: bool },
     ReorderFolder { from_folder: String, to_folder: String, after: bool },
     ReorderBarItem { from_key: String, to_key: String, after: bool },
+    OmniboxSuggest { query: String, x: f64, w: f64 },
+    OmniboxMoveSelection { delta: i32 },
+    OmniboxPick { value: String },
+    RemoveSearchHistory { query: String },
+    SpaUrlChanged { url: String },
+    SaveSyncConfig { url: String, secret: String, auto_sync: bool },
+    SyncNow,
+    SyncForcePush,
+    SyncForcePull,
 }
 
 enum UserEvent {
@@ -122,6 +162,7 @@ enum UserEvent {
     ExtensionAdded { result: Result<ExtensionInfo, String> },
     ExtensionsListed { list: Vec<ExtensionInfo> },
     ExtensionStatus { message: String, is_error: bool },
+    SyncFinished { result: Result<sync::SyncOutcome, String>, silent: bool },
 }
 
 #[derive(Serialize)]
@@ -161,6 +202,8 @@ struct ExtState {
     installing: bool,
     status_msg: Option<String>,
     status_is_error: bool,
+    sync_msg: Option<String>,
+    sync_is_error: bool,
 }
 
 impl Default for ExtState {
@@ -170,8 +213,26 @@ impl Default for ExtState {
             installing: false,
             status_msg: None,
             status_is_error: false,
+            sync_msg: None,
+            sync_is_error: false,
         }
     }
+}
+
+fn trigger_auto_push(data: &BrowserData, proxy: EventLoopProxy<UserEvent>) {
+    if !data.sync.auto_sync || data.sync.url.trim().is_empty() {
+        return;
+    }
+    let url = data.sync.url.clone();
+    let secret = data.sync.secret.clone();
+    let payload = data.to_sync_payload();
+    std::thread::spawn(move || {
+        let res = sync::push_bookmarks(&url, &secret, &payload).map(sync::SyncOutcome::Pushed);
+        let _ = proxy.send_event(UserEvent::SyncFinished {
+            result: res,
+            silent: true,
+        });
+    });
 }
 
 fn content_bounds(window: &Window) -> Rect {
@@ -289,6 +350,9 @@ fn create_tab(
             builder = builder.with_html(pages::bookmarks_html(
                 &data.bookmarks,
                 &data.bookmark_folders,
+                &data.sync,
+                ext_state.sync_msg.as_deref(),
+                ext_state.sync_is_error,
                 data.dark_mode,
             ));
             ("Dấu trang".to_string(), "rustchrome://bookmarks".to_string())
@@ -348,6 +412,9 @@ fn load_in_tab(tab: &mut Tab, target: &str, data: &BrowserData, ext_state: &ExtS
             let _ = tab.webview.load_html(&pages::bookmarks_html(
                 &data.bookmarks,
                 &data.bookmark_folders,
+                &data.sync,
+                ext_state.sync_msg.as_deref(),
+                ext_state.sync_is_error,
                 data.dark_mode,
             ));
         }
@@ -415,6 +482,89 @@ fn update_tab_visibility(tabs: &[Tab], active_tab_id: usize) {
     for tab in tabs {
         let _ = tab.webview.set_visible(tab.id == active_tab_id);
     }
+}
+
+fn build_omnibox_suggestions(query: &str, data: &BrowserData) -> Vec<folder_popup::SuggestItem> {
+    let q = query.trim();
+    let q_lower = q.to_lowercase();
+    let mut out: Vec<folder_popup::SuggestItem> = Vec::new();
+    let mut seen_vals: Vec<String> = Vec::new();
+
+    if q.is_empty() {
+        return out;
+    }
+
+    let mut push_unique = |item: folder_popup::SuggestItem| {
+        if out.len() >= 5 {
+            return;
+        }
+        let key = item.value.trim_end_matches('/').to_lowercase();
+        if !seen_vals.contains(&key) {
+            seen_vals.push(key);
+            out.push(item);
+        }
+    };
+
+    // 1. Primary action row: direct URL or Google Search
+    let looks_like_url = !q.contains(' ')
+        && (q_lower.starts_with("http://")
+            || q_lower.starts_with("https://")
+            || q_lower.starts_with("rustchrome://")
+            || q_lower.starts_with("localhost")
+            || q.contains('.'));
+    if looks_like_url {
+        push_unique(folder_popup::SuggestItem {
+            kind: "url".into(),
+            title: q.to_string(),
+            subtitle: "Truy cập trang web".into(),
+            value: q.to_string(),
+        });
+    } else {
+        push_unique(folder_popup::SuggestItem {
+            kind: "search".into(),
+            title: q.to_string(),
+            subtitle: "Tìm kiếm trên Google".into(),
+            value: q.to_string(),
+        });
+    }
+
+    // 2. Matching past search queries
+    for s in &data.search_history {
+        if s.to_lowercase().contains(&q_lower) && !s.eq_ignore_ascii_case(q) {
+            push_unique(folder_popup::SuggestItem {
+                kind: "search_history".into(),
+                title: s.clone(),
+                subtitle: "Đã tìm trước đó".into(),
+                value: s.clone(),
+            });
+        }
+    }
+
+    // 3. Matching Bookmarks
+    for bm in &data.bookmarks {
+        if bm.title.to_lowercase().contains(&q_lower) || bm.url.to_lowercase().contains(&q_lower) {
+            push_unique(folder_popup::SuggestItem {
+                kind: "bookmark".into(),
+                title: bm.title.clone(),
+                subtitle: bm.url.clone(),
+                value: bm.url.clone(),
+            });
+        }
+    }
+
+    // 4. Matching History URLs
+    for h in &data.history {
+        if h.title.to_lowercase().contains(&q_lower) || h.url.to_lowercase().contains(&q_lower) {
+            push_unique(folder_popup::SuggestItem {
+                kind: "history".into(),
+                title: h.title.clone(),
+                subtitle: h.url.clone(),
+                value: h.url.clone(),
+            });
+        }
+    }
+
+    out
 }
 
 fn focus_omnibox(chrome_wv: &WebView) {
@@ -553,8 +703,27 @@ fn main() -> wry::Result<()> {
     let chrome_webview = chrome_builder.build_as_child(&window)?;
     request_extension_list(&chrome_webview, proxy.clone());
 
+    // Startup auto-sync (2-way) if enabled
+    if data.sync.auto_sync && !data.sync.url.trim().is_empty() {
+        let sync_url = data.sync.url.clone();
+        let sync_secret = data.sync.secret.clone();
+        let local_payload = data.to_sync_payload();
+        let sync_proxy = proxy.clone();
+        std::thread::spawn(move || {
+            let res = sync::sync_two_way(&sync_url, &sync_secret, local_payload);
+            let _ = sync_proxy.send_event(UserEvent::SyncFinished {
+                result: res,
+                silent: true,
+            });
+        });
+    }
+
     let mut folder_popup_wv: Option<WebView> = None;
     let mut open_folder: Option<String> = None;
+    let mut omnibox_suggestions: Vec<folder_popup::SuggestItem> = Vec::new();
+    let mut omnibox_selected: Option<usize> = None;
+    let mut omnibox_last_query: String = String::new();
+    let mut omnibox_last_rect: (f64, f64) = (160.0, 560.0);
 
     // Initial tab
     let mut next_tab_id: usize = 1;
@@ -601,6 +770,14 @@ fn main() -> wry::Result<()> {
             Event::UserEvent(user_event) => match user_event {
                 UserEvent::TabTitleChanged { tab_id, title } => {
                     if let Some(tab) = tabs.iter_mut().find(|t| t.id == tab_id) {
+                        if let Ok(actual_url) = tab.webview.url() {
+                            if (actual_url.starts_with("http://") || actual_url.starts_with("https://"))
+                                && actual_url != tab.url
+                            {
+                                tab.url = actual_url.clone();
+                                data.add_history(title.clone(), actual_url);
+                            }
+                        }
                         if !title.trim().is_empty() {
                             tab.title = title.clone();
                             data.update_latest_history_title(&tab.url, &title);
@@ -699,6 +876,40 @@ fn main() -> wry::Result<()> {
                     refresh_internal_tabs(&mut tabs, &data, &ext_state);
                     sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
                 }
+                UserEvent::SyncFinished { result, silent } => {
+                    let mut data_changed = false;
+                    match result {
+                        Ok(sync::SyncOutcome::Pulled(remote)) => {
+                            let count = remote.bookmarks.len();
+                            data.apply_sync_payload(remote);
+                            data_changed = true;
+                            ext_state.sync_msg = Some(format!(
+                                "Đã đồng bộ từ Cloud ({count} dấu trang)."
+                            ));
+                            ext_state.sync_is_error = false;
+                        }
+                        Ok(sync::SyncOutcome::Pushed(ts)) => {
+                            data.sync.updated_at = ts;
+                            data.save();
+                            ext_state.sync_msg =
+                                Some("Đã đẩy dấu trang lên Cloud thành công!".to_string());
+                            ext_state.sync_is_error = false;
+                        }
+                        Ok(sync::SyncOutcome::UpToDate) => {
+                            ext_state.sync_msg =
+                                Some("Dấu trang trên máy và Cloud đã đồng bộ mới nhất.".to_string());
+                            ext_state.sync_is_error = false;
+                        }
+                        Err(err) => {
+                            ext_state.sync_msg = Some(err);
+                            ext_state.sync_is_error = true;
+                        }
+                    }
+                    if data_changed || !silent {
+                        refresh_internal_tabs(&mut tabs, &data, &ext_state);
+                        sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
+                    }
+                }
                 UserEvent::Ipc(cmd) => match cmd {
                     IpcCommand::UiReady => {
                         sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
@@ -766,6 +977,16 @@ fn main() -> wry::Result<()> {
                         }));
                     }
                     IpcCommand::Navigate { input } | IpcCommand::ContentNavigate { input } => {
+                        data.add_search_history(&input);
+                        if open_folder.as_deref() == Some("__omnibox__") {
+                            open_folder = None;
+                            folder_popup_wv = None;
+                            omnibox_suggestions.clear();
+                            omnibox_selected = None;
+                            let _ = chrome_webview.evaluate_script(
+                                "window.__setOpenFolder && window.__setOpenFolder(null);",
+                            );
+                        }
                         let target = normalize_input(&input);
                         if let Some(tab) = tabs.iter_mut().find(|t| t.id == active_tab_id) {
                             load_in_tab(tab, &target, &data, &ext_state);
@@ -810,6 +1031,7 @@ fn main() -> wry::Result<()> {
                             data.toggle_bookmark(tab.title.clone(), tab.url.clone());
                             refresh_internal_tabs(&mut tabs, &data, &ext_state);
                             sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
+                            trigger_auto_push(&data, proxy.clone());
                         }
                     }
                     IpcCommand::RemoveBookmark { url } => {
@@ -831,6 +1053,7 @@ fn main() -> wry::Result<()> {
                         }
                         refresh_internal_tabs(&mut tabs, &data, &ext_state);
                         sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
+                        trigger_auto_push(&data, proxy.clone());
                     }
                     IpcCommand::ClearHistory => {
                         data.clear_history();
@@ -1049,6 +1272,7 @@ fn main() -> wry::Result<()> {
                             }
                             refresh_internal_tabs(&mut tabs, &data, &ext_state);
                             sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
+                            trigger_auto_push(&data, proxy.clone());
                         }
                     }
                     IpcCommand::DeleteFolder { name } => {
@@ -1062,6 +1286,7 @@ fn main() -> wry::Result<()> {
                         data.delete_folder(&name);
                         refresh_internal_tabs(&mut tabs, &data, &ext_state);
                         sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
+                        trigger_auto_push(&data, proxy.clone());
                     }
                     IpcCommand::MoveBookmarkToFolder { url, folder } => {
                         data.move_bookmark_to_folder(&url, folder);
@@ -1082,6 +1307,7 @@ fn main() -> wry::Result<()> {
                         }
                         refresh_internal_tabs(&mut tabs, &data, &ext_state);
                         sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
+                        trigger_auto_push(&data, proxy.clone());
                     }
                     IpcCommand::ReorderBookmark {
                         from_url,
@@ -1108,6 +1334,74 @@ fn main() -> wry::Result<()> {
                     } => {
                         data.reorder_bar_item(&from_key, &to_key, after);
                         sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
+                        trigger_auto_push(&data, proxy.clone());
+                    }
+                    IpcCommand::SaveSyncConfig {
+                        url,
+                        secret,
+                        auto_sync,
+                    } => {
+                        data.sync.url = url.trim().to_string();
+                        data.sync.secret = secret.trim().to_string();
+                        data.sync.auto_sync = auto_sync;
+                        data.save();
+                        ext_state.sync_msg = Some("Đã lưu cấu hình đồng bộ Cloud.".to_string());
+                        ext_state.sync_is_error = false;
+                        refresh_internal_tabs(&mut tabs, &data, &ext_state);
+                    }
+                    IpcCommand::SyncNow => {
+                        let sync_url = data.sync.url.clone();
+                        let sync_secret = data.sync.secret.clone();
+                        let local_payload = data.to_sync_payload();
+                        ext_state.sync_msg = Some("Đang đồng bộ 2 chiều với Cloud...".to_string());
+                        ext_state.sync_is_error = false;
+                        refresh_internal_tabs(&mut tabs, &data, &ext_state);
+                        let sync_proxy = proxy.clone();
+                        std::thread::spawn(move || {
+                            let res = sync::sync_two_way(&sync_url, &sync_secret, local_payload);
+                            let _ = sync_proxy.send_event(UserEvent::SyncFinished {
+                                result: res,
+                                silent: false,
+                            });
+                        });
+                    }
+                    IpcCommand::SyncForcePush => {
+                        let sync_url = data.sync.url.clone();
+                        let sync_secret = data.sync.secret.clone();
+                        data.touch_bookmarks_updated();
+                        data.save();
+                        let local_payload = data.to_sync_payload();
+                        ext_state.sync_msg = Some("Đang đẩy dấu trang lên Cloud...".to_string());
+                        ext_state.sync_is_error = false;
+                        refresh_internal_tabs(&mut tabs, &data, &ext_state);
+                        let sync_proxy = proxy.clone();
+                        std::thread::spawn(move || {
+                            let res = sync::push_bookmarks(&sync_url, &sync_secret, &local_payload)
+                                .map(sync::SyncOutcome::Pushed);
+                            let _ = sync_proxy.send_event(UserEvent::SyncFinished {
+                                result: res,
+                                silent: false,
+                            });
+                        });
+                    }
+                    IpcCommand::SyncForcePull => {
+                        let sync_url = data.sync.url.clone();
+                        let sync_secret = data.sync.secret.clone();
+                        ext_state.sync_msg = Some("Đang tải dấu trang từ Cloud...".to_string());
+                        ext_state.sync_is_error = false;
+                        refresh_internal_tabs(&mut tabs, &data, &ext_state);
+                        let sync_proxy = proxy.clone();
+                        std::thread::spawn(move || {
+                            let res = match sync::pull_bookmarks(&sync_url, &sync_secret) {
+                                Ok(Some(remote)) => Ok(sync::SyncOutcome::Pulled(remote)),
+                                Ok(None) => Err("Cloud hiện chưa có dữ liệu dấu trang nào.".to_string()),
+                                Err(e) => Err(e),
+                            };
+                            let _ = sync_proxy.send_event(UserEvent::SyncFinished {
+                                result: res,
+                                silent: false,
+                            });
+                        });
                     }
                     IpcCommand::OpenFolderMenu { folder, x } => {
                         if open_folder.as_deref() == Some(folder.as_str()) {
@@ -1264,9 +1558,144 @@ fn main() -> wry::Result<()> {
                         }
                         open_folder = None;
                         folder_popup_wv = None;
+                        omnibox_suggestions.clear();
+                        omnibox_selected = None;
                         let _ = chrome_webview.evaluate_script(
                             "window.__setOpenFolder && window.__setOpenFolder(null);",
                         );
+                    }
+                    IpcCommand::OmniboxSuggest { query, x, w } => {
+                        omnibox_last_query = query.clone();
+                        omnibox_last_rect = (x, w);
+                        omnibox_suggestions = build_omnibox_suggestions(&query, &data);
+                        omnibox_selected = None;
+
+                        if omnibox_suggestions.is_empty() {
+                            if open_folder.as_deref() == Some("__omnibox__") {
+                                open_folder = None;
+                                folder_popup_wv = None;
+                                let _ = chrome_webview.evaluate_script(
+                                    "window.__setOpenFolder && window.__setOpenFolder(null);",
+                                );
+                            }
+                            return;
+                        }
+
+                        let scale = window.scale_factor();
+                        let win_size = window.inner_size().to_logical::<f64>(scale);
+                        let popup_w = w.clamp(280.0, (win_size.width - 16.0).max(280.0));
+                        let popup_h = ((omnibox_suggestions.len() as f64) * 40.0 + 14.0)
+                            .min((win_size.height - 104.0).max(120.0));
+                        let clamped_x = x.clamp(6.0, (win_size.width - popup_w - 6.0).max(6.0));
+                        let bounds = Rect {
+                            position: LogicalPosition::new(clamped_x, 86.0).into(),
+                            size: LogicalSize::new(popup_w, popup_h).into(),
+                        };
+
+                        if open_folder.as_deref() == Some("__omnibox__") {
+                            if let Some(ref wv) = folder_popup_wv {
+                                let _ = wv.set_bounds(bounds);
+                                let payload = serde_json::json!({
+                                    "dark_mode": data.dark_mode,
+                                    "items": omnibox_suggestions,
+                                    "selected": serde_json::Value::Null,
+                                });
+                                let _ = wv.evaluate_script(&format!(
+                                    "window.__renderSuggestions && window.__renderSuggestions({payload});"
+                                ));
+                                return;
+                            }
+                        }
+
+                        folder_popup_wv = None;
+                        let html = folder_popup::omnibox_suggest_popup_html(
+                            &omnibox_suggestions,
+                            data.dark_mode,
+                        );
+                        let popup_proxy = proxy.clone();
+                        let mut popup_builder = WebViewBuilder::new()
+                            .with_bounds(bounds)
+                            .with_html(html)
+                            .with_ipc_handler(move |req| {
+                                if let Ok(cmd) = serde_json::from_str::<IpcCommand>(req.body()) {
+                                    let _ = popup_proxy.send_event(UserEvent::Ipc(cmd));
+                                }
+                            });
+                        #[cfg(target_os = "windows")]
+                        {
+                            popup_builder = popup_builder.with_browser_extensions_enabled(true);
+                        }
+                        if let Ok(wv) = popup_builder.build_as_child(&window) {
+                            folder_popup_wv = Some(wv);
+                            open_folder = Some("__omnibox__".to_string());
+                            let _ = chrome_webview.evaluate_script(
+                                "window.__setOpenFolder && window.__setOpenFolder('__omnibox__');",
+                            );
+                            // Keep keyboard focus inside the omnibox while typing
+                            let _ = chrome_webview.focus();
+                        }
+                    }
+                    IpcCommand::OmniboxMoveSelection { delta } => {
+                        if omnibox_suggestions.is_empty()
+                            || open_folder.as_deref() != Some("__omnibox__")
+                        {
+                            return;
+                        }
+                        let len = omnibox_suggestions.len() as i32;
+                        let next = match omnibox_selected {
+                            None => {
+                                if delta > 0 { 0 } else { len - 1 }
+                            }
+                            Some(cur) => (cur as i32 + delta).rem_euclid(len),
+                        } as usize;
+                        omnibox_selected = Some(next);
+                        if let Some(ref wv) = folder_popup_wv {
+                            let _ = wv.evaluate_script(&format!(
+                                "window.__setSelected && window.__setSelected({next});"
+                            ));
+                        }
+                        if let Some(item) = omnibox_suggestions.get(next) {
+                            if let Ok(vjson) = serde_json::to_string(&item.value) {
+                                let _ = chrome_webview.evaluate_script(&format!(
+                                    "window.__setOmniboxPreview && window.__setOmniboxPreview({vjson});"
+                                ));
+                            }
+                        }
+                    }
+                    IpcCommand::OmniboxPick { value } => {
+                        open_folder = None;
+                        folder_popup_wv = None;
+                        omnibox_suggestions.clear();
+                        omnibox_selected = None;
+                        let _ = chrome_webview.evaluate_script(
+                            "window.__setOpenFolder && window.__setOpenFolder(null);",
+                        );
+                        data.add_search_history(&value);
+                        let target = normalize_input(&value);
+                        if let Some(tab) = tabs.iter_mut().find(|t| t.id == active_tab_id) {
+                            load_in_tab(tab, &target, &data, &ext_state);
+                        }
+                        sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
+                    }
+                    IpcCommand::RemoveSearchHistory { query } => {
+                        data.remove_search_history(&query);
+                        let (x, w) = omnibox_last_rect;
+                        let _ = proxy.send_event(UserEvent::Ipc(IpcCommand::OmniboxSuggest {
+                            query: omnibox_last_query.clone(),
+                            x,
+                            w,
+                        }));
+                    }
+                    IpcCommand::SpaUrlChanged { url } => {
+                        if url.starts_with("http://") || url.starts_with("https://") {
+                            if let Some(tab) = tabs.iter_mut().find(|t| t.id == active_tab_id) {
+                                if tab.url != url {
+                                    tab.url = url.clone();
+                                    data.add_history(tab.title.clone(), url);
+                                    sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
+                                }
+                            }
+                        }
                     }
                     IpcCommand::FolderOpenUrl { url, new_tab } => {
                         open_folder = None;

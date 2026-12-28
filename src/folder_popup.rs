@@ -915,3 +915,277 @@ pub fn context_menu_popup_html(menu: &ContextMenuKind, dark_mode: bool) -> Strin
 </html>"##
     )
 }
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct SuggestItem {
+    pub kind: String, // "bookmark" | "history" | "search_history" | "search" | "url"
+    pub title: String,
+    pub subtitle: String,
+    pub value: String, // input/url to navigate to
+}
+
+pub fn omnibox_suggest_popup_html(items: &[SuggestItem], dark_mode: bool) -> String {
+    let payload = serde_json::json!({
+        "dark_mode": dark_mode,
+        "items": items,
+        "selected": serde_json::Value::Null,
+    });
+    let payload_json = serde_json::to_string(&payload)
+        .unwrap_or_else(|_| "{}".to_string())
+        .replace("</", "<\\/");
+
+    format!(
+        r##"<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<style>
+  :root {{
+    --card-bg: #101520;
+    --card-border: rgba(168, 206, 255, 0.26);
+    --divider: rgba(168, 206, 255, 0.12);
+    --text: #eef4ff;
+    --muted: #8f9db6;
+    --hover-bg: rgba(124, 179, 255, 0.14);
+    --icon-box: rgba(255, 255, 255, 0.06);
+    --accent: #7cb3ff;
+    --star: #fbbf24;
+    --danger: #f87171;
+    --danger-hover: rgba(239, 68, 68, 0.16);
+  }}
+  body.light {{
+    --card-bg: #ffffff;
+    --card-border: rgba(15, 65, 160, 0.22);
+    --divider: rgba(15, 65, 160, 0.11);
+    --text: #141b29;
+    --muted: #5a6880;
+    --hover-bg: rgba(26, 104, 235, 0.09);
+    --icon-box: #eef4fc;
+    --accent: #1a68eb;
+    --star: #eab308;
+    --danger: #dc2626;
+    --danger-hover: rgba(220, 38, 38, 0.1);
+  }}
+  * {{ box-sizing: border-box; margin: 0; padding: 0; user-select: none; }}
+  html, body {{
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--card-bg);
+    font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+  }}
+  .card {{
+    width: 100%;
+    height: 100%;
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    overflow-y: auto;
+  }}
+  .card::-webkit-scrollbar {{ width: 5px; }}
+  .card::-webkit-scrollbar-thumb {{ background: var(--divider); border-radius: 3px; }}
+
+  .row {{
+    height: 38px;
+    padding: 0 8px 0 10px;
+    border-radius: 9px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background 0.1s ease;
+  }}
+  .row:hover, .row.selected {{ background: var(--hover-bg); }}
+
+  .ico {{
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    background: var(--icon-box);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+    flex-shrink: 0;
+  }}
+  .ico img {{ width: 15px; height: 15px; border-radius: 3px; object-fit: contain; }}
+  .ico.star {{ color: var(--star); }}
+  .ico.search {{ color: var(--accent); }}
+
+  .text-wrap {{
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    overflow: hidden;
+  }}
+  .title {{
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex-shrink: 1;
+  }}
+  .sub {{
+    font-size: 12px;
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex-shrink: 2;
+  }}
+  .tag {{
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--accent);
+    background: var(--icon-box);
+    padding: 2px 7px;
+    border-radius: 999px;
+    flex-shrink: 0;
+  }}
+  .del-btn {{
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    opacity: 0;
+    flex-shrink: 0;
+    transition: opacity 0.1s, background 0.1s, color 0.1s;
+  }}
+  .row:hover .del-btn, .row.selected .del-btn {{ opacity: 1; }}
+  .del-btn:hover {{ background: var(--danger-hover); color: var(--danger); }}
+</style>
+</head>
+<body>
+  <div class="card" id="card"></div>
+  <script>
+    const INITIAL = {payload_json};
+    const ICONS = {{
+      search: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>',
+      clock: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>',
+      globe: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg>',
+      star: '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>',
+      close: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>'
+    }};
+
+    function send(payload) {{
+      if (window.ipc) window.ipc.postMessage(JSON.stringify(payload));
+    }}
+    function favOf(rawUrl) {{
+      try {{
+        const u = new URL(rawUrl);
+        if (u.protocol === 'http:' || u.protocol === 'https:') {{
+          return 'https://www.google.com/s2/favicons?domain=' + encodeURIComponent(u.hostname) + '&sz=32';
+        }}
+      }} catch (_) {{}}
+      return null;
+    }}
+
+    window.addEventListener('contextmenu', (e) => e.preventDefault());
+    window.addEventListener('keydown', (e) => {{
+      if (e.key === 'Escape') send({{ type: 'close_folder_popup' }});
+    }});
+
+    let lastData = INITIAL;
+
+    window.__setSelected = function(idx) {{
+      const rows = document.querySelectorAll('.row');
+      rows.forEach((r, i) => r.classList.toggle('selected', i === idx));
+    }};
+
+    window.__renderSuggestions = function(data) {{
+      lastData = data;
+      document.body.classList.toggle('light', !data.dark_mode);
+      const card = document.getElementById('card');
+      card.innerHTML = '';
+
+      const items = data.items || [];
+      items.forEach((item, idx) => {{
+        const row = document.createElement('div');
+        row.className = 'row' + (data.selected === idx ? ' selected' : '');
+        row.onmousedown = (e) => {{
+          e.preventDefault();
+          send({{ type: 'omnibox_pick', value: item.value }});
+        }};
+
+        const ico = document.createElement('div');
+        ico.className = 'ico';
+        if (item.kind === 'search') {{
+          ico.classList.add('search');
+          ico.innerHTML = ICONS.search;
+        }} else if (item.kind === 'search_history') {{
+          ico.innerHTML = ICONS.clock;
+        }} else if (item.kind === 'url') {{
+          ico.classList.add('search');
+          ico.innerHTML = ICONS.globe;
+        }} else {{
+          const fav = favOf(item.value);
+          if (fav) {{
+            const img = document.createElement('img');
+            img.src = fav;
+            img.onerror = () => {{ ico.innerHTML = item.kind === 'bookmark' ? ICONS.star : ICONS.globe; }};
+            ico.appendChild(img);
+          }} else {{
+            ico.innerHTML = item.kind === 'bookmark' ? ICONS.star : ICONS.globe;
+          }}
+        }}
+
+        const tw = document.createElement('div');
+        tw.className = 'text-wrap';
+        const t = document.createElement('span');
+        t.className = 'title';
+        t.textContent = item.title;
+        tw.appendChild(t);
+        if (item.subtitle) {{
+          const s = document.createElement('span');
+          s.className = 'sub';
+          s.textContent = '— ' + item.subtitle;
+          tw.appendChild(s);
+        }}
+
+        row.appendChild(ico);
+        row.appendChild(tw);
+
+        if (item.kind === 'bookmark') {{
+          const tag = document.createElement('span');
+          tag.className = 'tag';
+          tag.textContent = 'Dấu trang';
+          row.appendChild(tag);
+        }} else if (item.kind === 'search_history') {{
+          const del = document.createElement('button');
+          del.className = 'del-btn';
+          del.title = 'Xóa gợi ý này';
+          del.innerHTML = ICONS.close;
+          del.onmousedown = (e) => {{
+            e.preventDefault();
+            e.stopPropagation();
+            send({{ type: 'remove_search_history', query: item.value }});
+          }};
+          row.appendChild(del);
+        }}
+
+        card.appendChild(row);
+      }});
+    }};
+
+    window.__renderSuggestions(INITIAL);
+  </script>
+</body>
+</html>"##
+    )
+}

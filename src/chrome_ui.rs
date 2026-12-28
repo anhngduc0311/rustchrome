@@ -929,7 +929,11 @@ pub fn chrome_ui_html() -> &'static str {
     window.addEventListener('mousedown', (e) => {
       if (
         currentOpenFolder &&
-        !(e.target && e.target.closest && (e.target.closest('.bm-folder') || e.target.closest('.bm-overflow-btn')))
+        !(e.target && e.target.closest && (
+          e.target.closest('.bm-folder') ||
+          e.target.closest('.bm-overflow-btn') ||
+          (currentOpenFolder === '__omnibox__' && e.target.closest('.omnibox-wrap'))
+        ))
       ) {
         send({ type: 'close_folder_popup' });
       }
@@ -1013,18 +1017,56 @@ pub fn chrome_ui_html() -> &'static str {
     btnTheme.onclick = () => send({ type: 'toggle_theme' });
     document.getElementById('btnDevTools').onclick = () => send({ type: 'toggle_devtools' });
 
+    function requestOmniboxSuggest() {
+      const q = omnibox.value.trim();
+      if (!q) {
+        if (currentOpenFolder === '__omnibox__') {
+          send({ type: 'close_folder_popup' });
+        }
+        return;
+      }
+      const wrap = document.querySelector('.omnibox-wrap');
+      const rect = wrap ? wrap.getBoundingClientRect() : omnibox.getBoundingClientRect();
+      send({
+        type: 'omnibox_suggest',
+        query: q,
+        x: Math.round(rect.left),
+        w: Math.round(rect.width),
+      });
+    }
+
+    omnibox.addEventListener('input', requestOmniboxSuggest);
+
     omnibox.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
+      if (e.key === 'ArrowDown') {
         e.preventDefault();
+        if (currentOpenFolder !== '__omnibox__') {
+          requestOmniboxSuggest();
+        } else {
+          send({ type: 'omnibox_move_selection', delta: 1 });
+        }
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (currentOpenFolder === '__omnibox__') {
+          send({ type: 'omnibox_move_selection', delta: -1 });
+        }
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        send({ type: 'close_folder_popup' });
         send({ type: 'navigate', input: omnibox.value });
         omnibox.blur();
       } else if (e.key === 'Escape') {
+        send({ type: 'close_folder_popup' });
         omnibox.blur();
       }
     });
     omnibox.addEventListener('focus', () => {
       setTimeout(() => omnibox.select(), 0);
     });
+
+    window.__setOmniboxPreview = function(val) {
+      omnibox.value = val || '';
+    };
 
     window.__focusOmnibox = function() {
       omnibox.focus();

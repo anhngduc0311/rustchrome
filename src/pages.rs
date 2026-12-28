@@ -1,5 +1,5 @@
 use crate::extensions::ExtensionInfo;
-use crate::storage::{Bookmark, HistoryEntry};
+use crate::storage::{Bookmark, HistoryEntry, SyncConfig};
 
 fn escape_html(s: &str) -> String {
     s.replace('&', "&amp;")
@@ -575,9 +575,27 @@ pub fn history_html(history: &[HistoryEntry], dark_mode: bool) -> String {
     )
 }
 
-pub fn bookmarks_html(bookmarks: &[Bookmark], folders: &[String], dark_mode: bool) -> String {
+pub fn bookmarks_html(
+    bookmarks: &[Bookmark],
+    folders: &[String],
+    sync_cfg: &SyncConfig,
+    sync_status: Option<&str>,
+    sync_is_error: bool,
+    dark_mode: bool,
+) -> String {
     let vars = theme_vars(dark_mode);
     let total = bookmarks.len();
+    let sync_url_val = escape_html(&sync_cfg.url);
+    let sync_secret_val = escape_html(&sync_cfg.secret);
+    let auto_sync_checked = if sync_cfg.auto_sync { "checked" } else { "" };
+    let sync_banner = match sync_status {
+        Some(msg) if !msg.is_empty() => {
+            let escaped = escape_html(msg);
+            let cls = if sync_is_error { "sync-status error" } else { "sync-status ok" };
+            format!(r#"<div class="{cls}">{escaped}</div>"#)
+        }
+        _ => String::new(),
+    };
 
     let folder_chips: String = folders
         .iter()
@@ -812,6 +830,87 @@ pub fn bookmarks_html(bookmarks: &[Bookmark], folders: &[String], dark_mode: boo
     transition: background 0.13s, border-color 0.13s;
   }}
   .del-btn:hover {{ background: rgba(239, 68, 68, 0.14); border-color: rgba(239, 68, 68, 0.35); }}
+  .sync-card {{
+    background: var(--surface);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--border-strong);
+    border-radius: 16px;
+    padding: 16px 18px;
+    margin-bottom: 16px;
+    box-shadow: 0 6px 22px rgba(0, 0, 0, 0.12);
+  }}
+  .sync-head {{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 12px;
+  }}
+  .sync-title {{
+    font-size: 14px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }}
+  .sync-title svg {{ color: var(--accent); }}
+  .sync-grid {{
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    align-items: center;
+  }}
+  .sync-input {{
+    flex: 1;
+    min-width: 220px;
+    height: 36px;
+    padding: 0 14px;
+    border-radius: 18px;
+    border: 1px solid var(--border);
+    background: var(--input-bg);
+    color: var(--text);
+    font-size: 12.5px;
+    outline: none;
+  }}
+  .sync-input:focus {{
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-glow);
+  }}
+  .sync-actions {{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 12px;
+  }}
+  .sync-check {{
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12.5px;
+    color: var(--muted);
+    cursor: pointer;
+  }}
+  .sync-btns {{ display: flex; gap: 8px; flex-wrap: wrap; }}
+  .sync-status {{
+    margin-top: 10px;
+    padding: 9px 13px;
+    border-radius: 10px;
+    font-size: 12.5px;
+    font-weight: 500;
+  }}
+  .sync-status.ok {{
+    background: rgba(22, 163, 74, 0.14);
+    border: 1px solid rgba(22, 163, 74, 0.35);
+    color: var(--ok);
+  }}
+  .sync-status.error {{
+    background: rgba(239, 68, 68, 0.14);
+    border: 1px solid rgba(239, 68, 68, 0.35);
+    color: var(--danger);
+  }}
   .empty {{ padding: 48px; text-align: center; color: var(--muted); font-size: 14px; }}
 </style>
 </head>
@@ -828,6 +927,31 @@ pub fn bookmarks_html(bookmarks: &[Bookmark], folders: &[String], dark_mode: boo
         <button class="btn-ghost" onclick="if(window.ipc) window.ipc.postMessage(JSON.stringify({{type:'export_bookmarks_html'}}))">Xuất HTML</button>
       </div>
     </div>
+    <div class="sync-card">
+      <div class="sync-head">
+        <div class="sync-title">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>
+          <span>Đồng bộ Cloud (Vercel)</span>
+        </div>
+        <label class="sync-check">
+          <input id="syncAuto" type="checkbox" {auto_sync_checked} />
+          <span>Tự động đồng bộ giữa các máy</span>
+        </label>
+      </div>
+      <div class="sync-grid">
+        <input id="syncUrl" class="sync-input" type="text" value="{sync_url_val}" placeholder="Sync URL (vd: https://ten-app.vercel.app/api/sync)" />
+        <input id="syncSecret" class="sync-input" style="max-width:260px;" type="password" value="{sync_secret_val}" placeholder="Mã bí mật (SYNC_SECRET)" />
+      </div>
+      <div class="sync-actions">
+        <div class="sync-btns">
+          <button class="btn-accent" type="button" onclick="saveAndSync()">Lưu &amp; Đồng bộ ngay</button>
+          <button class="btn-ghost" type="button" onclick="saveOnly()">Lưu cấu hình</button>
+          <button class="btn-ghost" type="button" onclick="forcePush()">Đẩy lên Cloud</button>
+          <button class="btn-ghost" type="button" onclick="forcePull()">Tải từ Cloud</button>
+        </div>
+      </div>
+      {sync_banner}
+    </div>
     <div class="folder-bar">
       <form id="newFolderForm" style="display:flex;gap:6px;align-items:center;">
         <input id="newFolderName" class="filter" style="width:190px;height:34px;" type="text" placeholder="Tên thư mục mới..." />
@@ -839,6 +963,29 @@ pub fn bookmarks_html(bookmarks: &[Bookmark], folders: &[String], dark_mode: boo
   </div>
   <script>
     function post(obj) {{ if (window.ipc) window.ipc.postMessage(JSON.stringify(obj)); }}
+    function readSyncForm() {{
+      return {{
+        url: document.getElementById('syncUrl').value.trim(),
+        secret: document.getElementById('syncSecret').value.trim(),
+        auto_sync: document.getElementById('syncAuto').checked
+      }};
+    }}
+    function saveOnly() {{
+      var cfg = readSyncForm();
+      post({{ type: 'save_sync_config', url: cfg.url, secret: cfg.secret, auto_sync: cfg.auto_sync }});
+    }}
+    function saveAndSync() {{
+      saveOnly();
+      post({{ type: 'sync_now' }});
+    }}
+    function forcePush() {{
+      saveOnly();
+      post({{ type: 'sync_force_push' }});
+    }}
+    function forcePull() {{
+      saveOnly();
+      post({{ type: 'sync_force_pull' }});
+    }}
     function removeBm(url) {{ post({{ type: 'remove_bookmark', url: url }}); }}
     function moveBm(url, folder) {{ post({{ type: 'move_bookmark_to_folder', url: url, folder: folder || null }}); }}
     function delFolder(name) {{ post({{ type: 'delete_folder', name: name }}); }}

@@ -18,6 +18,29 @@ pub struct HistoryEntry {
     pub timestamp: u64,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SyncConfig {
+    #[serde(default)]
+    pub url: String,
+    #[serde(default)]
+    pub secret: String,
+    #[serde(default)]
+    pub auto_sync: bool,
+    #[serde(default)]
+    pub updated_at: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SyncPayload {
+    pub bookmarks: Vec<Bookmark>,
+    #[serde(default)]
+    pub bookmark_folders: Vec<String>,
+    #[serde(default)]
+    pub bar_order: Vec<String>,
+    #[serde(default)]
+    pub updated_at: u64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BrowserData {
     pub bookmarks: Vec<Bookmark>,
@@ -25,6 +48,10 @@ pub struct BrowserData {
     pub bookmark_folders: Vec<String>,
     #[serde(default)]
     pub bar_order: Vec<String>,
+    #[serde(default)]
+    pub search_history: Vec<String>,
+    #[serde(default)]
+    pub sync: SyncConfig,
     pub history: Vec<HistoryEntry>,
     pub dark_mode: bool,
 }
@@ -61,6 +88,8 @@ impl Default for BrowserData {
             ],
             bookmark_folders: Vec::new(),
             bar_order: Vec::new(),
+            search_history: Vec::new(),
+            sync: SyncConfig::default(),
             history: Vec::new(),
             dark_mode: true,
         }
@@ -113,6 +142,38 @@ impl BrowserData {
         self.bar_order = next_order;
     }
 
+    pub fn touch_bookmarks_updated(&mut self) {
+        self.sync.updated_at = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(1);
+    }
+
+    pub fn to_sync_payload(&self) -> SyncPayload {
+        SyncPayload {
+            bookmarks: self.bookmarks.clone(),
+            bookmark_folders: self.bookmark_folders.clone(),
+            bar_order: self.bar_order.clone(),
+            updated_at: if self.sync.updated_at > 0 {
+                self.sync.updated_at
+            } else {
+                SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map(|d| d.as_secs())
+                    .unwrap_or(1)
+            },
+        }
+    }
+
+    pub fn apply_sync_payload(&mut self, remote: SyncPayload) {
+        self.bookmarks = remote.bookmarks;
+        self.bookmark_folders = remote.bookmark_folders;
+        self.bar_order = remote.bar_order;
+        self.sync.updated_at = remote.updated_at;
+        self.sync_bar_order();
+        self.save();
+    }
+
     pub fn reorder_bar_item(&mut self, from_key: &str, to_key: &str, after: bool) {
         self.sync_bar_order();
         if from_key == to_key {
@@ -129,6 +190,7 @@ impl BrowserData {
         let insert_idx = if after { to_idx + 1 } else { to_idx };
         self.bar_order
             .insert(insert_idx.min(self.bar_order.len()), item);
+        self.touch_bookmarks_updated();
         self.save();
     }
 
@@ -162,6 +224,7 @@ impl BrowserData {
         {
             self.bookmarks.remove(pos);
             self.sync_bar_order();
+            self.touch_bookmarks_updated();
             self.save();
             false
         } else {
@@ -176,6 +239,7 @@ impl BrowserData {
                 folder: None,
             });
             self.sync_bar_order();
+            self.touch_bookmarks_updated();
             self.save();
             true
         }
@@ -189,6 +253,7 @@ impl BrowserData {
         if !self.bookmark_folders.iter().any(|f| f.eq_ignore_ascii_case(&clean)) {
             self.bookmark_folders.push(clean.clone());
             self.sync_bar_order();
+            self.touch_bookmarks_updated();
             self.save();
         }
         Some(clean)
@@ -202,6 +267,7 @@ impl BrowserData {
             }
         }
         self.sync_bar_order();
+        self.touch_bookmarks_updated();
         self.save();
     }
 
@@ -217,6 +283,7 @@ impl BrowserData {
         {
             bm.folder = folder;
             self.sync_bar_order();
+            self.touch_bookmarks_updated();
             self.save();
         }
     }
@@ -296,6 +363,7 @@ impl BrowserData {
             });
         }
         self.sync_bar_order();
+        self.touch_bookmarks_updated();
         self.save();
     }
 
@@ -304,6 +372,7 @@ impl BrowserData {
         self.bookmarks
             .retain(|b| b.url.trim_end_matches('/') != normalized);
         self.sync_bar_order();
+        self.touch_bookmarks_updated();
         self.save();
     }
 
@@ -361,6 +430,33 @@ impl BrowserData {
 
     pub fn clear_history(&mut self) {
         self.history.clear();
+        self.search_history.clear();
+        self.save();
+    }
+
+    pub fn add_search_history(&mut self, raw_query: &str) {
+        let q = raw_query.trim();
+        if q.is_empty()
+            || q.starts_with("http://")
+            || q.starts_with("https://")
+            || q.starts_with("rustchrome://")
+        {
+            return;
+        }
+        // Only save search queries (not direct domain navigations)
+        if !q.contains(' ') && q.contains('.') {
+            return;
+        }
+        self.search_history.retain(|s| !s.eq_ignore_ascii_case(q));
+        self.search_history.insert(0, q.to_string());
+        if self.search_history.len() > 100 {
+            self.search_history.truncate(100);
+        }
+        self.save();
+    }
+
+    pub fn remove_search_history(&mut self, query: &str) {
+        self.search_history.retain(|s| s != query);
         self.save();
     }
 }
@@ -419,6 +515,7 @@ impl BrowserData {
         }
         if added > 0 {
             self.sync_bar_order();
+            self.touch_bookmarks_updated();
             self.save();
         }
         added
