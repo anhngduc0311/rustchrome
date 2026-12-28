@@ -33,7 +33,10 @@ const SHORTCUTS_SCRIPT: &str = r#"
   window.addEventListener('keydown', function(e) {
     const ctrl = e.ctrlKey || e.metaKey;
     const key = (e.key || '').toLowerCase();
-    if (ctrl && key === 't') {
+    if (ctrl && e.shiftKey && key === 'n') {
+      e.preventDefault();
+      window.ipc && window.ipc.postMessage(JSON.stringify({ type: 'new_incognito_tab', url: 'rustchrome://newtab' }));
+    } else if (ctrl && key === 't') {
       e.preventDefault();
       window.ipc && window.ipc.postMessage(JSON.stringify({ type: 'new_tab', url: 'rustchrome://newtab' }));
     } else if (ctrl && key === 'w') {
@@ -99,6 +102,7 @@ const SHORTCUTS_SCRIPT: &str = r#"
 enum IpcCommand {
     UiReady,
     NewTab { url: Option<String> },
+    NewIncognitoTab { url: Option<String> },
     SwitchTab { id: usize },
     CloseTab { id: usize },
     CloseActiveTab,
@@ -157,7 +161,7 @@ enum UserEvent {
     Ipc(IpcCommand),
     TabTitleChanged { tab_id: usize, title: String },
     TabPageLoad { tab_id: usize, event: PageLoadEvent, url: String },
-    TabNewWindow { url: String },
+    TabNewWindow { url: String, incognito: bool },
     ExtensionExtracted { result: Result<PathBuf, String> },
     ExtensionAdded { result: Result<ExtensionInfo, String> },
     ExtensionsListed { list: Vec<ExtensionInfo> },
@@ -172,6 +176,7 @@ struct TabStateDto {
     url: String,
     is_loading: bool,
     zoom: f64,
+    incognito: bool,
 }
 
 #[derive(Serialize)]
@@ -194,6 +199,7 @@ struct Tab {
     url: String,
     is_loading: bool,
     zoom: f64,
+    incognito: bool,
     webview: WebView,
 }
 
@@ -295,6 +301,7 @@ fn should_allow_native_popup(raw_url: &str) -> bool {
 fn create_tab(
     id: usize,
     initial_url: &str,
+    incognito: bool,
     window: &Window,
     proxy: EventLoopProxy<UserEvent>,
     data: &BrowserData,
@@ -308,6 +315,7 @@ fn create_tab(
     let mut builder = WebViewBuilder::new()
         .with_bounds(content_bounds(window))
         .with_devtools(true)
+        .with_incognito(incognito)
         .with_initialization_script(SHORTCUTS_SCRIPT)
         .with_ipc_handler(move |req| {
             if let Ok(cmd) = serde_json::from_str::<IpcCommand>(req.body()) {
@@ -328,7 +336,7 @@ fn create_tab(
             if should_allow_native_popup(&url) {
                 return true;
             }
-            let _ = new_win_proxy.send_event(UserEvent::TabNewWindow { url });
+            let _ = new_win_proxy.send_event(UserEvent::TabNewWindow { url, incognito });
             false
         });
 
@@ -339,8 +347,13 @@ fn create_tab(
 
     let (title, url) = match initial_url {
         "rustchrome://newtab" => {
-            builder = builder.with_html(pages::new_tab_html(&data.bookmarks, data.dark_mode));
-            ("Tab mới".to_string(), "rustchrome://newtab".to_string())
+            if incognito {
+                builder = builder.with_html(pages::incognito_tab_html());
+                ("Tab ẩn danh".to_string(), "rustchrome://newtab".to_string())
+            } else {
+                builder = builder.with_html(pages::new_tab_html(&data.bookmarks, data.dark_mode));
+                ("Tab mới".to_string(), "rustchrome://newtab".to_string())
+            }
         }
         "rustchrome://history" => {
             builder = builder.with_html(pages::history_html(&data.history, data.dark_mode));
@@ -383,6 +396,7 @@ fn create_tab(
         url,
         is_loading: initial_url.starts_with("http"),
         zoom: 1.0,
+        incognito,
         webview,
     })
 }
@@ -391,11 +405,16 @@ fn load_in_tab(tab: &mut Tab, target: &str, data: &BrowserData, ext_state: &ExtS
     match target {
         "rustchrome://newtab" => {
             tab.url = "rustchrome://newtab".to_string();
-            tab.title = "Tab mới".to_string();
             tab.is_loading = false;
-            let _ = tab
-                .webview
-                .load_html(&pages::new_tab_html(&data.bookmarks, data.dark_mode));
+            if tab.incognito {
+                tab.title = "Tab ẩn danh".to_string();
+                let _ = tab.webview.load_html(&pages::incognito_tab_html());
+            } else {
+                tab.title = "Tab mới".to_string();
+                let _ = tab
+                    .webview
+                    .load_html(&pages::new_tab_html(&data.bookmarks, data.dark_mode));
+            }
         }
         "rustchrome://history" => {
             tab.url = "rustchrome://history".to_string();
@@ -459,6 +478,7 @@ fn sync_ui(
                 url: t.url.clone(),
                 is_loading: t.is_loading,
                 zoom: t.zoom,
+                incognito: t.incognito,
             })
             .collect(),
         active_tab_id,
@@ -607,7 +627,12 @@ fn handle_menu_action(
             sync_ui(chrome_webview, tabs, *active_tab_id, data, ext_state);
         }
         context_menu::ContextMenuAction::OpenUrlNewTab(url) => {
-            if let Ok(tab) = create_tab(*next_tab_id, &url, window, proxy, data, ext_state) {
+            let inherit_incog = tabs
+                .iter()
+                .find(|t| t.id == *active_tab_id)
+                .map(|t| t.incognito)
+                .unwrap_or(false);
+            if let Ok(tab) = create_tab(*next_tab_id, &url, inherit_incog, window, proxy, data, ext_state) {
                 *active_tab_id = tab.id;
                 *next_tab_id += 1;
                 tabs.push(tab);
@@ -730,6 +755,7 @@ fn main() -> wry::Result<()> {
     let first_tab = create_tab(
         next_tab_id,
         "rustchrome://newtab",
+        false,
         &window,
         proxy.clone(),
         &data,
@@ -775,12 +801,16 @@ fn main() -> wry::Result<()> {
                                 && actual_url != tab.url
                             {
                                 tab.url = actual_url.clone();
-                                data.add_history(title.clone(), actual_url);
+                                if !tab.incognito {
+                                    data.add_history(title.clone(), actual_url);
+                                }
                             }
                         }
                         if !title.trim().is_empty() {
                             tab.title = title.clone();
-                            data.update_latest_history_title(&tab.url, &title);
+                            if !tab.incognito {
+                                data.update_latest_history_title(&tab.url, &title);
+                            }
                         }
                         if tab.id == active_tab_id {
                             window.set_title(&format!("{} - RustChrome", tab.title));
@@ -801,7 +831,9 @@ fn main() -> wry::Result<()> {
                                 tab.is_loading = false;
                                 if url.starts_with("http://") || url.starts_with("https://") {
                                     tab.url = url.clone();
-                                    data.add_history(tab.title.clone(), url);
+                                    if !tab.incognito {
+                                        data.add_history(tab.title.clone(), url);
+                                    }
                                 } else if tab.id == active_tab_id && tab.url == "rustchrome://newtab" {
                                     focus_omnibox(&chrome_webview);
                                 }
@@ -810,11 +842,12 @@ fn main() -> wry::Result<()> {
                     }
                     sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
                 }
-                UserEvent::TabNewWindow { url } => {
+                UserEvent::TabNewWindow { url, incognito } => {
                     let target = normalize_input(&url);
                     if let Ok(tab) = create_tab(
                         next_tab_id,
                         &target,
+                        incognito,
                         &window,
                         proxy.clone(),
                         &data,
@@ -928,6 +961,7 @@ fn main() -> wry::Result<()> {
                         if let Ok(tab) = create_tab(
                             next_tab_id,
                             &target,
+                            false,
                             &window,
                             proxy.clone(),
                             &data,
@@ -938,6 +972,31 @@ fn main() -> wry::Result<()> {
                             tabs.push(tab);
                             update_tab_visibility(&tabs, active_tab_id);
                             window.set_title("Tab mới - RustChrome");
+                            sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
+                            if target == "rustchrome://newtab" {
+                                focus_omnibox(&chrome_webview);
+                            }
+                        }
+                    }
+                    IpcCommand::NewIncognitoTab { url } => {
+                        let target = url
+                            .as_deref()
+                            .map(normalize_input)
+                            .unwrap_or_else(|| "rustchrome://newtab".to_string());
+                        if let Ok(tab) = create_tab(
+                            next_tab_id,
+                            &target,
+                            true,
+                            &window,
+                            proxy.clone(),
+                            &data,
+                            &ext_state,
+                        ) {
+                            active_tab_id = tab.id;
+                            next_tab_id += 1;
+                            tabs.push(tab);
+                            update_tab_visibility(&tabs, active_tab_id);
+                            window.set_title("Tab ẩn danh - RustChrome");
                             sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
                             if target == "rustchrome://newtab" {
                                 focus_omnibox(&chrome_webview);
@@ -977,7 +1036,14 @@ fn main() -> wry::Result<()> {
                         }));
                     }
                     IpcCommand::Navigate { input } | IpcCommand::ContentNavigate { input } => {
-                        data.add_search_history(&input);
+                        let is_incog = tabs
+                            .iter()
+                            .find(|t| t.id == active_tab_id)
+                            .map(|t| t.incognito)
+                            .unwrap_or(false);
+                        if !is_incog {
+                            data.add_search_history(&input);
+                        }
                         if open_folder.as_deref() == Some("__omnibox__") {
                             open_folder = None;
                             folder_popup_wv = None;
@@ -1114,6 +1180,7 @@ fn main() -> wry::Result<()> {
                                     if let Ok(tab) = create_tab(
                                         next_tab_id,
                                         "rustchrome://extensions",
+                                        false,
                                         &window,
                                         proxy.clone(),
                                         &data,
@@ -1670,7 +1737,14 @@ fn main() -> wry::Result<()> {
                         let _ = chrome_webview.evaluate_script(
                             "window.__setOpenFolder && window.__setOpenFolder(null);",
                         );
-                        data.add_search_history(&value);
+                        let is_incog = tabs
+                            .iter()
+                            .find(|t| t.id == active_tab_id)
+                            .map(|t| t.incognito)
+                            .unwrap_or(false);
+                        if !is_incog {
+                            data.add_search_history(&value);
+                        }
                         let target = normalize_input(&value);
                         if let Some(tab) = tabs.iter_mut().find(|t| t.id == active_tab_id) {
                             load_in_tab(tab, &target, &data, &ext_state);
@@ -1691,7 +1765,9 @@ fn main() -> wry::Result<()> {
                             if let Some(tab) = tabs.iter_mut().find(|t| t.id == active_tab_id) {
                                 if tab.url != url {
                                     tab.url = url.clone();
-                                    data.add_history(tab.title.clone(), url);
+                                    if !tab.incognito {
+                                        data.add_history(tab.title.clone(), url);
+                                    }
                                     sync_ui(&chrome_webview, &tabs, active_tab_id, &data, &ext_state);
                                 }
                             }

@@ -412,6 +412,219 @@ pub fn new_tab_html(bookmarks: &[Bookmark], dark_mode: bool) -> String {
     )
 }
 
+pub fn incognito_tab_html() -> String {
+    r##"<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Tab ẩn danh</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background-color: #0d0b14;
+    background-image:
+      radial-gradient(ellipse 65% 48% at 50% -10%, rgba(168, 85, 247, 0.22), transparent 65%),
+      radial-gradient(ellipse 45% 40% at 85% 95%, rgba(99, 102, 241, 0.14), transparent 65%);
+    background-attachment: fixed;
+    color: #f3effc;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 40px 20px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .badge {
+    width: 72px;
+    height: 72px;
+    border-radius: 50%;
+    background: rgba(168, 85, 247, 0.14);
+    border: 1px solid rgba(192, 132, 252, 0.32);
+    color: #c084fc;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 18px;
+    box-shadow: 0 8px 28px rgba(168, 85, 247, 0.22);
+  }
+  h1 {
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+    margin-bottom: 8px;
+  }
+  .subtitle {
+    font-size: 14px;
+    color: #a99ec2;
+    max-width: 520px;
+    text-align: center;
+    line-height: 1.6;
+    margin-bottom: 28px;
+  }
+  .search-form {
+    width: 100%;
+    max-width: 580px;
+    position: relative;
+    margin-bottom: 30px;
+  }
+  .search-input {
+    width: 100%;
+    height: 50px;
+    padding: 0 54px 0 48px;
+    border-radius: 25px;
+    border: 1px solid rgba(192, 132, 252, 0.28);
+    background: rgba(24, 19, 38, 0.85);
+    color: #f3effc;
+    font-size: 15px;
+    outline: none;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+    transition: border-color 0.16s, box-shadow 0.16s;
+  }
+  .search-input::placeholder { color: #8c82a6; }
+  .search-input:focus {
+    border-color: #c084fc;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.34), 0 0 0 3px rgba(192, 132, 252, 0.22);
+  }
+  .search-icon {
+    position: absolute;
+    left: 18px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #a99ec2;
+    pointer-events: none;
+  }
+  .search-go {
+    position: absolute;
+    right: 7px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: none;
+    background: #9333ea;
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: filter 0.14s;
+  }
+  .search-go:hover { filter: brightness(1.15); }
+
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 14px;
+    width: 100%;
+    max-width: 580px;
+  }
+  .card {
+    background: rgba(24, 19, 38, 0.72);
+    border: 1px solid rgba(192, 132, 252, 0.16);
+    border-radius: 14px;
+    padding: 16px 18px;
+  }
+  .card h2 {
+    font-size: 13px;
+    font-weight: 600;
+    color: #d8b4fe;
+    margin-bottom: 8px;
+  }
+  .card ul {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 12.5px;
+    color: #a99ec2;
+    line-height: 1.45;
+  }
+  .card li::before {
+    content: "• ";
+    color: #c084fc;
+  }
+  .hint {
+    margin-top: 26px;
+    font-size: 12px;
+    color: #8c82a6;
+  }
+  kbd {
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 6px;
+    border-radius: 6px;
+    background: rgba(192, 132, 252, 0.12);
+    border: 1px solid rgba(192, 132, 252, 0.24);
+    color: #f3effc;
+  }
+</style>
+</head>
+<body>
+  <div class="badge">
+    <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 11h18"/>
+      <path d="M5 11l2-6h10l2 6"/>
+      <circle cx="8" cy="16" r="2.6"/>
+      <circle cx="16" cy="16" r="2.6"/>
+      <path d="M10.6 16h2.8"/>
+    </svg>
+  </div>
+  <h1>Bạn đang duyệt web ở chế độ Ẩn danh</h1>
+  <p class="subtitle">
+    Tab này dùng phiên duyệt web riêng tư (WebView2 InPrivate) tách biệt hoàn toàn với các tab thường.
+  </p>
+
+  <form class="search-form" id="searchForm">
+    <svg class="search-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="11" cy="11" r="8"></circle>
+      <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+    </svg>
+    <input id="q" class="search-input" type="text" placeholder="Tìm kiếm riêng tư trên Google hoặc nhập địa chỉ web..." autocomplete="off" />
+    <button class="search-go" type="submit" title="Tìm kiếm">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+    </button>
+  </form>
+
+  <div class="cards">
+    <div class="card">
+      <h2>RustChrome sẽ KHÔNG lưu:</h2>
+      <ul>
+        <li>Lịch sử duyệt web &amp; từ khóa tìm kiếm</li>
+        <li>Cookie, phiên đăng nhập và bộ nhớ đệm</li>
+        <li>Dữ liệu trang web sau khi đóng tab ẩn danh</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>Lưu ý riêng tư:</h2>
+      <ul>
+        <li>Các trang web bạn truy cập vẫn thấy địa chỉ IP</li>
+        <li>Dấu trang bạn chủ động lưu vẫn được giữ lại</li>
+        <li>Mọi link mở từ tab này cũng tự động ẩn danh</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="hint">Phím tắt mở nhanh: <kbd>Ctrl+Shift+N</kbd> Tab ẩn danh mới &bull; <kbd>Ctrl+W</kbd> Đóng tab</div>
+
+  <script>
+    document.getElementById('searchForm').addEventListener('submit', function(e) {
+      e.preventDefault();
+      var val = document.getElementById('q').value.trim();
+      if (!val) return;
+      if (window.ipc) {
+        window.ipc.postMessage(JSON.stringify({ type: 'content_navigate', input: val }));
+      }
+    });
+  </script>
+</body>
+</html>"##.to_string()
+}
+
 pub fn history_html(history: &[HistoryEntry], dark_mode: bool) -> String {
     let vars = theme_vars(dark_mode);
     let total = history.len();

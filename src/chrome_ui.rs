@@ -60,6 +60,26 @@ pub fn chrome_ui_html() -> &'static str {
     --zoom-highlight-bg: rgba(26, 104, 235, 0.1);
     --zoom-highlight-border: rgba(26, 104, 235, 0.3);
   }
+  body.incognito {
+    /* Deep Amethyst Incognito Theme */
+    --shell-bg: #110d1b;
+    --shell-bg-2: #181226;
+    --shell-bg-3: #1d162e;
+    --tab-active-bg: linear-gradient(180deg, rgba(192, 132, 252, 0.22) 0%, rgba(139, 92, 246, 0.1) 100%);
+    --tab-active-border: rgba(192, 132, 252, 0.38);
+    --tab-hover-bg: rgba(192, 132, 252, 0.08);
+    --text-primary: #f5f0ff;
+    --text-secondary: #a89bc4;
+    --omnibox-bg: rgba(11, 8, 19, 0.78);
+    --omnibox-hover-bg: rgba(24, 18, 38, 0.94);
+    --omnibox-focus-bg: #0c0914;
+    --omnibox-border: rgba(192, 132, 252, 0.24);
+    --border-color: rgba(192, 132, 252, 0.16);
+    --accent: #c084fc;
+    --accent-glow: rgba(192, 132, 252, 0.32);
+    --zoom-highlight-bg: rgba(192, 132, 252, 0.16);
+    --zoom-highlight-border: rgba(192, 132, 252, 0.38);
+  }
   * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
   html, body {
     width: 100%;
@@ -229,6 +249,47 @@ pub fn chrome_ui_html() -> &'static str {
     background: linear-gradient(90deg, transparent, var(--accent), transparent);
     opacity: 0.9;
   }
+  .tab.incognito:not(.active) {
+    color: #c4b5fd;
+  }
+  .tab.incognito .tab-icon svg.incog-ico {
+    color: #c084fc;
+  }
+  .new-incog-btn {
+    width: 28px;
+    height: 28px;
+    margin-left: 2px;
+    border-radius: 8px;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: background 0.14s, color 0.14s, transform 0.1s;
+  }
+  .new-incog-btn:hover {
+    background: rgba(192, 132, 252, 0.16);
+    color: #c084fc;
+  }
+  .new-incog-btn:active { transform: scale(0.92); }
+  .incog-pill {
+    display: none;
+    align-items: center;
+    gap: 5px;
+    height: 22px;
+    padding: 0 9px;
+    border-radius: 11px;
+    background: rgba(168, 85, 247, 0.22);
+    border: 1px solid rgba(192, 132, 252, 0.36);
+    color: #e9d5ff;
+    font-size: 11px;
+    font-weight: 600;
+    flex-shrink: 0;
+  }
+  .incog-pill.visible { display: flex; }
 
   .tab-icon {
     width: 15px;
@@ -760,6 +821,10 @@ pub fn chrome_ui_html() -> &'static str {
       <div class="omnibox-wrap">
         <div class="site-chip" id="secIcon"></div>
         <input id="omnibox" type="text" placeholder="Tìm kiếm trên Google hoặc nhập địa chỉ web" autocomplete="off" spellcheck="false" />
+        <span class="incog-pill" id="incogPill">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11h18"/><path d="M5 11l2-6h10l2 6"/><circle cx="8" cy="16" r="2.4"/><circle cx="16" cy="16" r="2.4"/><path d="M10.4 16h3.2"/></svg>
+          <span>Ẩn danh</span>
+        </span>
         <button class="star-btn" id="btnStar" title="Đánh dấu trang này (Ctrl+D)"></button>
       </div>
 
@@ -816,7 +881,8 @@ pub fn chrome_ui_html() -> &'static str {
       plus: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
       globe: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg>',
       download: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
-      folder: '<svg class="folder-ico" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg>'
+      folder: '<svg class="folder-ico" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg>',
+      incognito: '<svg class="incog-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11h18"/><path d="M5 11l2-6h10l2 6"/><circle cx="8" cy="16" r="2.4"/><circle cx="16" cy="16" r="2.4"/><path d="M10.4 16h3.2"/></svg>'
     };
 
     function faviconUrl(rawUrl) {
@@ -850,6 +916,7 @@ pub fn chrome_ui_html() -> &'static str {
 
     const omnibox = document.getElementById('omnibox');
     const secIcon = document.getElementById('secIcon');
+    const incogPill = document.getElementById('incogPill');
     const btnStar = document.getElementById('btnStar');
     const zoomGroup = document.getElementById('zoomGroup');
     const btnZoomReset = document.getElementById('btnZoomReset');
@@ -1074,15 +1141,19 @@ pub fn chrome_ui_html() -> &'static str {
     };
 
     window.__updateState = function(state) {
-      document.body.classList.toggle('light', !state.dark_mode);
+      const active = state.tabs.find(t => t.id === state.active_tab_id);
+      const isIncognito = !!(active && active.incognito);
+      document.body.classList.toggle('incognito', isIncognito);
+      document.body.classList.toggle('light', !isIncognito && !state.dark_mode);
+      incogPill.classList.toggle('visible', isIncognito);
       btnTheme.innerHTML = state.dark_mode ? ICONS.sun : ICONS.moon;
 
       // Render tabs
       tabStrip.innerHTML = '';
       for (const tab of state.tabs) {
         const el = document.createElement('div');
-        el.className = 'tab' + (tab.id === state.active_tab_id ? ' active' : '');
-        el.title = tab.title + (tab.url ? '\n' + tab.url : '');
+        el.className = 'tab' + (tab.incognito ? ' incognito' : '') + (tab.id === state.active_tab_id ? ' active' : '');
+        el.title = (tab.incognito ? '[Ẩn danh] ' : '') + tab.title + (tab.url ? '\n' + tab.url : '');
         el.onclick = () => send({ type: 'switch_tab', id: tab.id });
         el.onauxclick = (e) => {
           if (e.button === 1) {
@@ -1095,21 +1166,23 @@ pub fn chrome_ui_html() -> &'static str {
         icon.className = 'tab-icon';
         if (tab.is_loading) {
           icon.innerHTML = '<div class="spinner"></div>';
+        } else if (tab.incognito && tab.url === 'rustchrome://newtab') {
+          icon.innerHTML = ICONS.incognito;
         } else {
           const fav = faviconUrl(tab.url);
           if (fav) {
             const img = document.createElement('img');
             img.src = fav;
-            img.onerror = () => { icon.innerHTML = ICONS.globe; };
+            img.onerror = () => { icon.innerHTML = tab.incognito ? ICONS.incognito : ICONS.globe; };
             icon.appendChild(img);
           } else {
-            icon.innerHTML = ICONS.globe;
+            icon.innerHTML = tab.incognito ? ICONS.incognito : ICONS.globe;
           }
         }
 
         const title = document.createElement('div');
         title.className = 'tab-title';
-        title.textContent = tab.title || 'Tab mới';
+        title.textContent = tab.title || (tab.incognito ? 'Tab ẩn danh' : 'Tab mới');
 
         const closeBtn = document.createElement('button');
         closeBtn.className = 'tab-close';
@@ -1133,13 +1206,19 @@ pub fn chrome_ui_html() -> &'static str {
       addBtn.onclick = () => send({ type: 'new_tab', url: 'rustchrome://newtab' });
       tabStrip.appendChild(addBtn);
 
+      const addIncogBtn = document.createElement('button');
+      addIncogBtn.className = 'new-incog-btn';
+      addIncogBtn.innerHTML = ICONS.incognito;
+      addIncogBtn.title = 'Tab ẩn danh mới (Ctrl+Shift+N)';
+      addIncogBtn.onclick = () => send({ type: 'new_incognito_tab', url: 'rustchrome://newtab' });
+      tabStrip.appendChild(addIncogBtn);
+
       const spacer = document.createElement('div');
       spacer.className = 'drag-spacer';
       attachDrag(spacer);
       tabStrip.appendChild(spacer);
 
       // Active tab info
-      const active = state.tabs.find(t => t.id === state.active_tab_id);
       if (active) {
         const switched = lastActiveTabId !== active.id;
         lastActiveTabId = active.id;
